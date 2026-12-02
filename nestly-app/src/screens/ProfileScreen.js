@@ -1,14 +1,19 @@
 import React from "react";
-import { Alert, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Alert, Image, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import colors, { shadows, radii } from "../theme/colors";
 import { useAuth } from "../context/AuthContext";
-import { isSupabaseConfigured } from "../config/supabase";
 
 export default function ProfileScreen({ navigation }) {
-  const { user, community, signOut } = useAuth();
+  const { user, community, isGuest, signOut } = useAuth();
 
   function handleSignOut() {
+    if (Platform.OS === "web" && typeof window !== "undefined") {
+      if (window.confirm("Are you sure you want to log out of Nestly?")) {
+        signOut();
+      }
+      return;
+    }
     Alert.alert("Log Out", "Are you sure you want to log out of Nestly?", [
       { text: "Cancel", style: "cancel" },
       { text: "Log Out", style: "destructive", onPress: signOut },
@@ -121,11 +126,22 @@ export default function ProfileScreen({ navigation }) {
           <Text style={styles.brandSubtitle}>Neighbourhood Care & Verified Community Services • v1.0.0</Text>
         </View>
 
-        {/* Sign Out Button */}
-        <TouchableOpacity style={styles.signOutBtn} onPress={handleSignOut} activeOpacity={0.8}>
-          <Ionicons name="log-out-outline" size={20} color={colors.danger} />
-          <Text style={styles.signOutText}>Log Out from Nestly</Text>
-        </TouchableOpacity>
+        {/* Sign In / Sign Out Button */}
+        {isGuest ? (
+          <TouchableOpacity
+            style={styles.signInBtn}
+            onPress={() => navigation.navigate("Auth")}
+            activeOpacity={0.85}
+          >
+            <Ionicons name="person-add-outline" size={20} color="#fff" />
+            <Text style={styles.signInBtnText}>Sign In / Create Account (Optional)</Text>
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity style={styles.signOutBtn} onPress={handleSignOut} activeOpacity={0.8}>
+            <Ionicons name="log-out-outline" size={20} color={colors.danger} />
+            <Text style={styles.signOutText}>Log Out from Nestly</Text>
+          </TouchableOpacity>
+        )}
       </View>
     </ScrollView>
   );
@@ -289,6 +305,21 @@ const styles = StyleSheet.create({
     marginTop: 4,
     fontWeight: "500",
   },
+  signInBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    borderRadius: radii.pill,
+    height: 54,
+    backgroundColor: colors.primary,
+    ...shadows.button,
+  },
+  signInBtnText: {
+    color: "#fff",
+    fontWeight: "800",
+    fontSize: 15.5,
+  },
   signOutBtn: {
     flexDirection: "row",
     alignItems: "center",
@@ -300,11 +331,6 @@ const styles = StyleSheet.create({
     height: 54,
     backgroundColor: colors.dangerLight,
     ...shadows.sm,
-  },
-  signOutText: {
-    color: colors.danger,
-    fontWeight: "900",
-    fontSize: 16,
   },
   signOutText: {
     color: colors.danger,

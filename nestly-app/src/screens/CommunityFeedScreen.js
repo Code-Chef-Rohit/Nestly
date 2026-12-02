@@ -1,25 +1,47 @@
 import React, { useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
   RefreshControl,
+  Share,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as Clipboard from "expo-clipboard";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import colors, { shadows, radii } from "../theme/colors";
 import PostCard from "../components/PostCard";
 import { FEED_CATEGORIES } from "../constants/categories";
 import { supabase, isSupabaseConfigured } from "../config/supabase";
 import { useAuth } from "../context/AuthContext";
+import {
+  PUBLIC_COMMUNITY,
+  STARTER_COMMENTS,
+  STARTER_POSTS,
+  STORAGE_KEYS,
+  isUuid,
+} from "../constants/publicDefaults";
 
 export default function CommunityFeedScreen({ navigation }) {
-  const { community } = useAuth();
+  const { community, user } = useAuth();
+  const activeCommunity = community || PUBLIC_COMMUNITY;
   const [filter, setFilter] = useState("All");
+  const [searchQuery, setSearchQuery] = useState("");
   const queryClient = useQueryClient();
+
+  // Comments / Replies Modal State
+  const [activePost, setActivePost] = useState(null);
+  const [commentsMap, setCommentsMap] = useState(STARTER_COMMENTS);
+  const [replyText, setReplyText] = useState("");
 
   // Cached Query using TanStack React Query
   const {
@@ -28,31 +50,57 @@ export default function CommunityFeedScreen({ navigation }) {
     isRefetching,
     refetch,
   } = useQuery({
-    queryKey: ["community_posts", community?.id],
+    queryKey: ["community_posts", activeCommunity.id],
     queryFn: async () => {
-      if (!isSupabaseConfigured || !community?.id) return [];
-      let rawPosts = [];
+      let localPosts = [];
+      let localComments = { ...STARTER_COMMENTS };
+
       try {
-        const { data, error } = await supabase
-          .from("posts")
-          .select("*, users(name)")
-          .eq("community_id", community.id)
-          .order("created_at", { ascending: false });
-        if (!error && data) {
-          rawPosts = data;
-        } else {
-          throw error || new Error("Relation query failed");
+        const [rawPosts, rawComments] = await Promise.all([
+          AsyncStorage.getItem(STORAGE_KEYS.LOCAL_POSTS),
+          AsyncStorage.getItem(STORAGE_KEYS.LOCAL_COMMENTS),
+        ]);
+        if (rawPosts) {
+          const parsed = JSON.parse(rawPosts);
+          localPosts = parsed.filter(
+            (p) => !p.community_id || p.community_id === activeCommunity.id
+          );
         }
-      } catch (relErr) {
-        const { data: standaloneData } = await supabase
-          .from("posts")
-          .select("*")
-          .eq("community_id", community.id)
-          .order("created_at", { ascending: false });
-        rawPosts = standaloneData || [];
+        if (rawComments) {
+          const parsedComments = JSON.parse(rawComments);
+          localComments = { ...STARTER_COMMENTS, ...parsedComments };
+        }
+      } catch (e) {
+        // ignore storage read error
+      }
+      setCommentsMap(localComments);
+
+      let remotePosts = [];
+      if (isSupabaseConfigured && isUuid(activeCommunity.id)) {
+        try {
+          const { data, error } = await supabase
+            .from("posts")
+            .select("*, users(name)")
+            .eq("community_id", activeCommunity.id)
+            .order("created_at", { ascending: false });
+          if (!error && data) {
+            remotePosts = data;
+          } else {
+            throw error || new Error("Relation query failed");
+          }
+        } catch (relErr) {
+          try {
+            const { data: standaloneData } = await supabase
+              .from("posts")
+              .select("*")
+              .eq("community_id", activeCommunity.id)
+              .order("created_at", { ascending: false });
+            remotePosts = standaloneData || [];
+          } catch (e) {}
+        }
       }
 
-      return rawPosts.map((p) => ({
+      const normalizedRemote = remotePosts.map((p) => ({
         id: p.id,
         author: p.users?.name || "Neighbour",
         category: p.category || "General",
@@ -60,26 +108,120 @@ export default function CommunityFeedScreen({ navigation }) {
         image: p.image,
         time: new Date(p.created_at).toLocaleDateString(),
         likes: 0,
-        comments: 0,
+        comments: (localComments[p.id] || []).length,
         liked: false,
       }));
+
+      const combined = [...localPosts, ...normalizedRemote];
+      const finalPosts =
+        combined.length > 0
+          ? [...combined, ...(activeCommunity.isPublicDefault ? STARTER_POSTS : [])]
+          : STARTER_POSTS;
+
+      const seen = new Set();
+      return finalPosts
+        .filter((p) => {
+          if (seen.has(p.id)) return false;
+          seen.add(p.id);
+          return true;
+        })
+        .map((p) => ({
+          ...p,
+          comments:
+            localComments[p.id] !== undefined ? localComments[p.id].length : p.comments || 0,
+        }));
     },
-    enabled: Boolean(community?.id),
-    staleTime: 1000 * 60 * 3, // 3 minutes fresh cache
+    staleTime: 1000 * 60 * 3,
   });
 
   function handleLike(postId) {
-    queryClient.setQueryData(["community_posts", community?.id], (old = []) =>
+    queryClient.setQueryData(["community_posts", activeCommunity.id], (old = []) =>
       old.map((p) =>
         p.id === postId
-          ? { ...p, liked: !p.liked, likes: p.liked ? p.likes - 1 : p.likes + 1 }
+          ? { ...p, liked: !p.liked, likes: p.liked ? Math.max(0, p.likes - 1) : p.likes + 1 }
           : p
       )
     );
   }
 
-  const filteredPosts =
-    filter === "All" ? posts : posts.filter((p) => p.category === filter);
+  async function handleSharePost(post) {
+    const text = `🏡 ${post.author} in ${activeCommunity.name} (${post.category}):\n"${post.content}"\n\nShared via Nestly V1`;
+    if (Platform.OS === "web") {
+      try {
+        if (typeof navigator !== "undefined" && navigator.share) {
+          await navigator.share({ title: "Nestly Community Post", text });
+          return;
+        }
+      } catch (e) {
+        if (e.name === "AbortError") return;
+      }
+      await Clipboard.setStringAsync(text);
+      if (typeof window !== "undefined") {
+        window.alert("Post copied to clipboard!");
+      }
+      return;
+    }
+
+    try {
+      await Share.share({ message: text });
+    } catch (e) {
+      await Clipboard.setStringAsync(text);
+      Alert.alert("Copied", "Post text copied to your clipboard.");
+    }
+  }
+
+  async function handleAddReply() {
+    if (!replyText.trim() || !activePost) return;
+    const newReply = {
+      id: `reply_${Date.now()}`,
+      author: user?.name || "Guest Neighbour",
+      content: replyText.trim(),
+      time: "Just now",
+    };
+
+    const existingReplies = commentsMap[activePost.id] || [];
+    const updatedForPost = [...existingReplies, newReply];
+    const nextMap = { ...commentsMap, [activePost.id]: updatedForPost };
+    setCommentsMap(nextMap);
+    setReplyText("");
+
+    try {
+      await AsyncStorage.setItem(STORAGE_KEYS.LOCAL_COMMENTS, JSON.stringify(nextMap));
+    } catch (e) {}
+
+    if (
+      isSupabaseConfigured &&
+      isUuid(user?.id) &&
+      isUuid(activePost.id)
+    ) {
+      try {
+        await supabase.from("comments").insert({
+          post_id: activePost.id,
+          user_id: user.id,
+          content: newReply.content,
+        });
+      } catch (e) {}
+    }
+
+    queryClient.setQueryData(["community_posts", activeCommunity.id], (old = []) =>
+      old.map((p) =>
+        p.id === activePost.id ? { ...p, comments: updatedForPost.length } : p
+      )
+    );
+  }
+
+  const filteredPosts = posts.filter((p) => {
+    const matchesCategory = filter === "All" || p.category === filter;
+    const q = searchQuery.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      p.content?.toLowerCase().includes(q) ||
+      p.author?.toLowerCase().includes(q) ||
+      p.category?.toLowerCase().includes(q);
+    return matchesCategory && matchesSearch;
+  });
+
+  const activeReplies = activePost ? commentsMap[activePost.id] || [] : [];
 
   return (
     <View style={styles.container}>
@@ -91,7 +233,7 @@ export default function CommunityFeedScreen({ navigation }) {
             <View style={styles.locationChip}>
               <Ionicons name="location-sharp" size={14} color={colors.primary} />
               <Text style={styles.subtitle} numberOfLines={1}>
-                {community?.name || "Your Neighbourhood"}
+                {activeCommunity.name}
               </Text>
             </View>
           </View>
@@ -105,6 +247,23 @@ export default function CommunityFeedScreen({ navigation }) {
             <Ionicons name="add" size={20} color="#fff" />
             <Text style={styles.postBtnText}>Post</Text>
           </TouchableOpacity>
+        </View>
+
+        {/* Search Bar */}
+        <View style={styles.searchBox}>
+          <Ionicons name="search" size={18} color={colors.textMuted} />
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Search posts, neighbours, or topics..."
+            placeholderTextColor={colors.textMuted}
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+          />
+          {searchQuery.length > 0 && (
+            <TouchableOpacity onPress={() => setSearchQuery("")}>
+              <Ionicons name="close-circle" size={18} color={colors.textMuted} />
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* Filter Categories */}
@@ -150,13 +309,24 @@ export default function CommunityFeedScreen({ navigation }) {
                 colors={[colors.primary]}
               />
             }
-            renderItem={({ item }) => <PostCard post={item} onLike={handleLike} />}
+            renderItem={({ item }) => (
+              <PostCard
+                post={item}
+                onLike={handleLike}
+                onReply={(post) => setActivePost(post)}
+                onShare={handleSharePost}
+              />
+            )}
             ListEmptyComponent={
               <View style={styles.emptyContainer}>
                 <View style={styles.emptyIconCircle}>
                   <Ionicons name="chatbubbles-outline" size={42} color={colors.primary} />
                 </View>
-                <Text style={styles.emptyText}>No posts in {community?.name || "this area"} yet.</Text>
+                <Text style={styles.emptyText}>
+                  {searchQuery
+                    ? `No posts matching "${searchQuery}"`
+                    : `No posts in ${activeCommunity.name} yet.`}
+                </Text>
                 <Text style={styles.emptySub}>
                   Share news, ask questions, or say hello to your neighbours!
                 </Text>
@@ -165,13 +335,80 @@ export default function CommunityFeedScreen({ navigation }) {
                   onPress={() => navigation.navigate("CreatePost")}
                 >
                   <Ionicons name="create-outline" size={18} color="#fff" />
-                  <Text style={styles.firstPostBtnText}>Create the First Post</Text>
+                  <Text style={styles.firstPostBtnText}>Create a Post</Text>
                 </TouchableOpacity>
               </View>
             }
           />
         )}
       </View>
+
+      {/* Replies / Comments Modal */}
+      <Modal
+        visible={Boolean(activePost)}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setActivePost(null)}
+      >
+        <KeyboardAvoidingView
+          style={styles.modalOverlay}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        >
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Replies to {activePost?.author}</Text>
+              <TouchableOpacity
+                onPress={() => setActivePost(null)}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <Ionicons name="close-circle" size={28} color={colors.textMuted} />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.modalPostPreview} numberOfLines={3}>
+              {activePost?.content}
+            </Text>
+
+            <FlatList
+              data={activeReplies}
+              keyExtractor={(r) => r.id}
+              style={{ maxHeight: 260 }}
+              contentContainerStyle={{ paddingVertical: 8 }}
+              renderItem={({ item }) => (
+                <View style={styles.replyItem}>
+                  <View style={styles.replyHeader}>
+                    <Text style={styles.replyAuthor}>{item.author}</Text>
+                    <Text style={styles.replyTime}>{item.time}</Text>
+                  </View>
+                  <Text style={styles.replyContent}>{item.content}</Text>
+                </View>
+              )}
+              ListEmptyComponent={
+                <Text style={styles.noRepliesText}>
+                  No replies yet. Be the first neighbour to respond!
+                </Text>
+              }
+            />
+
+            <View style={styles.replyInputRow}>
+              <TextInput
+                style={styles.replyInput}
+                placeholder="Write a helpful reply..."
+                placeholderTextColor={colors.textMuted}
+                value={replyText}
+                onChangeText={setReplyText}
+              />
+              <TouchableOpacity
+                style={styles.sendReplyBtn}
+                onPress={handleAddReply}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="send" size={18} color="#fff" />
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </View>
   );
 }
@@ -193,7 +430,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
     paddingHorizontal: 20,
-    marginBottom: 16,
+    marginBottom: 14,
   },
   title: {
     fontSize: 24,
@@ -226,6 +463,25 @@ const styles = StyleSheet.create({
     color: "#fff",
     fontWeight: "900",
     fontSize: 15,
+  },
+  searchBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    borderRadius: radii.md,
+    paddingHorizontal: 14,
+    height: 46,
+    marginHorizontal: 20,
+    marginBottom: 12,
+    gap: 8,
+    ...shadows.sm,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 14.5,
+    color: colors.text,
   },
   filterBar: {
     paddingHorizontal: 20,
@@ -314,5 +570,97 @@ const styles = StyleSheet.create({
     color: "#fff",
     fontWeight: "800",
     fontSize: 15,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(15, 23, 42, 0.6)",
+    justifyContent: "flex-end",
+  },
+  modalCard: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    padding: 22,
+    paddingBottom: 34,
+    maxWidth: 540,
+    width: "100%",
+    alignSelf: "center",
+  },
+  modalHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 10,
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: "900",
+    color: colors.text,
+  },
+  modalPostPreview: {
+    fontSize: 13.5,
+    color: colors.textSecondary,
+    backgroundColor: colors.background,
+    padding: 12,
+    borderRadius: radii.md,
+    marginBottom: 12,
+    lineHeight: 19,
+  },
+  replyItem: {
+    backgroundColor: colors.surfaceSubtle,
+    borderRadius: radii.md,
+    padding: 12,
+    marginBottom: 8,
+  },
+  replyHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginBottom: 4,
+  },
+  replyAuthor: {
+    fontSize: 13.5,
+    fontWeight: "800",
+    color: colors.text,
+  },
+  replyTime: {
+    fontSize: 12,
+    color: colors.textMuted,
+  },
+  replyContent: {
+    fontSize: 14,
+    color: colors.textSecondary,
+    lineHeight: 20,
+  },
+  noRepliesText: {
+    textAlign: "center",
+    color: colors.textMuted,
+    fontSize: 13.5,
+    paddingVertical: 20,
+  },
+  replyInputRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginTop: 10,
+  },
+  replyInput: {
+    flex: 1,
+    backgroundColor: colors.background,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    borderRadius: radii.pill,
+    paddingHorizontal: 16,
+    height: 46,
+    fontSize: 14.5,
+    color: colors.text,
+  },
+  sendReplyBtn: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: colors.primary,
+    alignItems: "center",
+    justifyContent: "center",
+    ...shadows.button,
   },
 });

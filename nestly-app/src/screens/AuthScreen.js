@@ -14,8 +14,8 @@ import { Ionicons } from "@expo/vector-icons";
 import colors, { shadows, radii } from "../theme/colors";
 import { useAuth } from "../context/AuthContext";
 
-export default function AuthScreen() {
-  const { signIn, signInWithGoogle } = useAuth();
+export default function AuthScreen({ navigation }) {
+  const { signIn, signInWithGoogle, continueAsGuest } = useAuth();
   const [mode, setMode] = useState("login"); // 'login' | 'signup'
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -47,6 +47,9 @@ export default function AuthScreen() {
         name: name.trim(),
         isSignUp: mode === "signup",
       });
+      if (navigation?.canGoBack()) {
+        navigation.goBack();
+      }
     } catch (e) {
       setError(e.message || "Failed to authenticate. Please check your credentials.");
     } finally {
@@ -204,6 +207,9 @@ export default function AuthScreen() {
                 setLoading(true);
                 try {
                   await signInWithGoogle();
+                  if (navigation?.canGoBack()) {
+                    navigation.goBack();
+                  }
                 } catch (err) {
                   setError(err.message || "Google sign-in was cancelled or failed.");
                 } finally {
@@ -215,6 +221,22 @@ export default function AuthScreen() {
             >
               <Ionicons name="logo-google" size={20} color="#EA4335" />
               <Text style={styles.googleBtnText}>Continue with Google</Text>
+            </TouchableOpacity>
+
+            {/* Public Guest Access */}
+            <TouchableOpacity
+              style={styles.guestBtn}
+              onPress={async () => {
+                await continueAsGuest();
+                if (navigation?.canGoBack()) {
+                  navigation.goBack();
+                }
+              }}
+              disabled={loading}
+              activeOpacity={0.75}
+            >
+              <Ionicons name="compass-outline" size={20} color={colors.primary} />
+              <Text style={styles.guestBtnText}>Explore Publicly (No Login Needed)</Text>
             </TouchableOpacity>
           </View>
 
@@ -418,6 +440,23 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontWeight: "700",
     fontSize: 15.5,
+  },
+  guestBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    marginTop: 12,
+    borderRadius: 14,
+    height: 48,
+    backgroundColor: colors.primaryLight,
+    borderWidth: 1,
+    borderColor: "rgba(13,122,95,0.2)",
+  },
+  guestBtnText: {
+    color: colors.primaryDark,
+    fontWeight: "800",
+    fontSize: 14.5,
   },
   hint: {
     textAlign: "center",

@@ -16,6 +16,7 @@ import * as Location from "expo-location";
 import colors, { shadows, radii } from "../theme/colors";
 import { supabase, isSupabaseConfigured } from "../config/supabase";
 import { useAuth } from "../context/AuthContext";
+import { PUBLIC_COMMUNITY, isUuid } from "../constants/publicDefaults";
 
 export default function LocationSelectionScreen({ navigation }) {
   const { joinCommunity, user } = useAuth();
@@ -47,6 +48,7 @@ export default function LocationSelectionScreen({ navigation }) {
 
   async function loadCommunities(searchTerm) {
     if (!isSupabaseConfigured) {
+      setCommunities([PUBLIC_COMMUNITY]);
       setLoading(false);
       return;
     }
@@ -57,13 +59,15 @@ export default function LocationSelectionScreen({ navigation }) {
         req = req.or(`name.ilike.%${searchTerm}%,address.ilike.%${searchTerm}%`);
       }
       const { data, error: qErr } = await req.limit(15);
-      if (!qErr && data) {
-        setCommunities(data);
+      const list = !qErr && Array.isArray(data) ? data : [];
+      if (!searchTerm) {
+        setCommunities([PUBLIC_COMMUNITY, ...list.filter((c) => c.id !== PUBLIC_COMMUNITY.id)]);
       } else {
-        setCommunities([]);
+        setCommunities(list);
       }
     } catch (e) {
       console.warn("Location screen load error:", e);
+      setCommunities([PUBLIC_COMMUNITY]);
     } finally {
       setLoading(false);
     }
@@ -72,7 +76,7 @@ export default function LocationSelectionScreen({ navigation }) {
   async function handleSelectCommunity(item) {
     setJoiningId(item.id);
     try {
-      if (isSupabaseConfigured && user?.id && item?.id) {
+      if (isSupabaseConfigured && isUuid(user?.id) && isUuid(item?.id)) {
         await supabase.from("community_members").upsert({
           community_id: item.id,
           user_id: user.id,
@@ -81,9 +85,15 @@ export default function LocationSelectionScreen({ navigation }) {
         });
       }
       await joinCommunity(item);
+      if (navigation?.canGoBack()) {
+        navigation.goBack();
+      }
     } catch (err) {
       console.warn("Join community notice:", err);
       await joinCommunity(item);
+      if (navigation?.canGoBack()) {
+        navigation.goBack();
+      }
     } finally {
       setJoiningId(null);
     }
@@ -134,32 +144,34 @@ export default function LocationSelectionScreen({ navigation }) {
         newName.trim().substring(0, 3).toUpperCase() + Math.floor(100 + Math.random() * 900)
       ).replace(/[^A-Z0-9]/g, "X");
 
-      if (isSupabaseConfigured) {
+      if (isSupabaseConfigured && isUuid(user?.id)) {
         const { data, error: insErr } = await supabase
           .from("communities")
           .insert({
             name: newName.trim(),
             address: newAddress.trim() || newName.trim(),
-            invite_code: code,
+            admin_id: user.id,
           })
           .select()
           .single();
 
-        if (insErr) throw insErr;
-        setCreateModalVisible(false);
-        setNewName("");
-        setNewAddress("");
-        await handleSelectCommunity(data);
-        return;
+        if (!insErr && data) {
+          setCreateModalVisible(false);
+          setNewName("");
+          setNewAddress("");
+          await handleSelectCommunity(data);
+          return;
+        }
       }
 
       const localComm = {
         id: `comm_${Date.now()}`,
         name: newName.trim(),
         address: newAddress.trim() || newName.trim(),
-        invite_code: code,
       };
       setCreateModalVisible(false);
+      setNewName("");
+      setNewAddress("");
       await handleSelectCommunity(localComm);
     } catch (err) {
       Alert.alert("Creation Error", err.message || "Failed to create community.");

@@ -16,6 +16,7 @@ import colors, { shadows, radii } from "../theme/colors";
 import { useAuth } from "../context/AuthContext";
 import { supabase, isSupabaseConfigured } from "../config/supabase";
 import { shareCommunityInvite } from "../utils/shareInvite";
+import { isUuid } from "../constants/publicDefaults";
 
 export default function JoinCommunityScreen({ route, navigation }) {
   const { joinCommunity, user } = useAuth();
@@ -98,7 +99,7 @@ export default function JoinCommunityScreen({ route, navigation }) {
     setRequesting(true);
     const chosen = communities.find((c) => c.id === selected);
     try {
-      if (isSupabaseConfigured && user?.id && chosen?.id) {
+      if (isSupabaseConfigured && isUuid(user?.id) && isUuid(chosen?.id)) {
         await supabase.from("community_members").upsert({
           community_id: chosen.id,
           user_id: user.id,
@@ -107,9 +108,15 @@ export default function JoinCommunityScreen({ route, navigation }) {
         });
       }
       await joinCommunity(chosen);
+      if (navigation?.canGoBack()) {
+        navigation.goBack();
+      }
     } catch (err) {
       console.warn("Join community notice:", err.message);
       await joinCommunity(chosen);
+      if (navigation?.canGoBack()) {
+        navigation.goBack();
+      }
     } finally {
       setRequesting(false);
     }
@@ -128,27 +135,25 @@ export default function JoinCommunityScreen({ route, navigation }) {
         address: newCommunityAddress.trim() || newCommunityName.trim(),
       };
 
-      if (isSupabaseConfigured) {
+      if (isSupabaseConfigured && isUuid(user?.id)) {
         const { data, error } = await supabase
           .from("communities")
           .insert({
             name: newCommunityName.trim(),
             address: newCommunityAddress.trim() || newCommunityName.trim(),
-            admin_id: user?.id || null,
+            admin_id: user.id,
           })
           .select()
           .single();
 
         if (!error && data) {
           created = data;
-          if (user?.id) {
-            await supabase.from("community_members").upsert({
-              community_id: data.id,
-              user_id: user.id,
-              role: "admin",
-              status: "approved",
-            });
-          }
+          await supabase.from("community_members").upsert({
+            community_id: data.id,
+            user_id: user.id,
+            role: "admin",
+            status: "approved",
+          });
         }
       }
 

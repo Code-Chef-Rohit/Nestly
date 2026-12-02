@@ -96,6 +96,11 @@ function MainStack() {
       />
       <Stack.Screen name="LocationSelection" component={LocationSelectionScreen} />
       <Stack.Screen name="JoinCommunity" component={JoinCommunityScreen} />
+      <Stack.Screen
+        name="Auth"
+        component={AuthScreen}
+        options={{ presentation: Platform.OS === "ios" ? "modal" : "card" }}
+      />
     </Stack.Navigator>
   );
 }
@@ -105,6 +110,11 @@ function OnboardingStack() {
     <Stack.Navigator screenOptions={{ headerShown: false }}>
       <Stack.Screen name="LocationSelection" component={LocationSelectionScreen} />
       <Stack.Screen name="JoinCommunity" component={JoinCommunityScreen} />
+      <Stack.Screen
+        name="Auth"
+        component={AuthScreen}
+        options={{ presentation: Platform.OS === "ios" ? "modal" : "card" }}
+      />
     </Stack.Navigator>
   );
 }

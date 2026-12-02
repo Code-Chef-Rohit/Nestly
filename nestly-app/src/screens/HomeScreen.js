@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import {
   Alert,
   Image,
   Linking,
   Modal,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -12,11 +13,21 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useQuery } from "@tanstack/react-query";
 import colors, { shadows, radii } from "../theme/colors";
 import { useAuth } from "../context/AuthContext";
 import QuickActionButton from "../components/QuickActionButton";
 import { supabase, isSupabaseConfigured } from "../config/supabase";
 import { shareCommunityInvite } from "../utils/shareInvite";
+import {
+  PUBLIC_COMMUNITY,
+  STARTER_ISSUES,
+  STARTER_POSTS,
+  STARTER_SERVICES,
+  STORAGE_KEYS,
+  isUuid,
+} from "../constants/publicDefaults";
 
 function greeting() {
   const h = new Date().getHours();
@@ -26,36 +37,92 @@ function greeting() {
 }
 
 export default function HomeScreen({ navigation }) {
-  const { user, community } = useAuth();
-  const [stats, setStats] = useState({ postsCount: 0, issuesCount: 0, announcementsCount: 0, servicesCount: 0 });
-  const [refreshing, setRefreshing] = useState(false);
+  const { user, community, isGuest } = useAuth();
+  const activeCommunity = community || PUBLIC_COMMUNITY;
   const [showEmergencyModal, setShowEmergencyModal] = useState(false);
 
-  useEffect(() => {
-    fetchDashboardStats();
-  }, [community?.id]);
+  const {
+    data: dashboardData = {
+      postsCount: STARTER_POSTS.length,
+      issuesCount: STARTER_ISSUES.length,
+      servicesCount: STARTER_SERVICES.length,
+      latestPost: STARTER_POSTS[0],
+    },
+    isRefetching: refreshing,
+    refetch: fetchDashboardStats,
+  } = useQuery({
+    queryKey: ["dashboard_stats", activeCommunity.id],
+    queryFn: async () => {
+      let localPosts = [];
+      let localIssues = [];
+      let localServices = [];
 
-  async function fetchDashboardStats() {
-    if (!community?.id || !isSupabaseConfigured) return;
-    try {
-      const [pRes, iRes, aRes, sRes] = await Promise.all([
-        supabase.from("posts").select("id", { count: "exact" }).eq("community_id", community.id),
-        supabase.from("issues").select("id", { count: "exact" }).eq("community_id", community.id),
-        supabase.from("announcements").select("id", { count: "exact" }).eq("community_id", community.id),
-        supabase.from("services").select("id", { count: "exact" }).or(`community_id.eq.${community.id},community_id.is.null`),
-      ]);
-      setStats({
-        postsCount: pRes.count || 0,
-        issuesCount: iRes.count || 0,
-        announcementsCount: aRes.count || 0,
-        servicesCount: sRes.count || 0,
-      });
-    } catch (err) {
-      console.warn("Notice loading stats:", err.message);
-    } finally {
-      setRefreshing(false);
-    }
-  }
+      try {
+        const [pRaw, iRaw, sRaw] = await Promise.all([
+          AsyncStorage.getItem(STORAGE_KEYS.LOCAL_POSTS),
+          AsyncStorage.getItem(STORAGE_KEYS.LOCAL_ISSUES),
+          AsyncStorage.getItem(STORAGE_KEYS.LOCAL_SERVICES),
+        ]);
+        if (pRaw) localPosts = JSON.parse(pRaw);
+        if (iRaw) localIssues = JSON.parse(iRaw);
+        if (sRaw) localServices = JSON.parse(sRaw);
+      } catch (e) {}
+
+      let remotePostsCount = 0;
+      let remoteIssuesCount = 0;
+      let remoteServicesCount = 0;
+      let latestRemotePost = null;
+
+      if (isSupabaseConfigured && isUuid(activeCommunity.id)) {
+        try {
+          const [pRes, iRes, sRes, latestRes] = await Promise.all([
+            supabase.from("posts").select("id", { count: "exact" }).eq("community_id", activeCommunity.id),
+            supabase.from("issues").select("id", { count: "exact" }).eq("community_id", activeCommunity.id),
+            supabase.from("services").select("id", { count: "exact" }).or(`community_id.eq.${activeCommunity.id},community_id.is.null`),
+            supabase.from("posts").select("id, content, category, created_at").eq("community_id", activeCommunity.id).order("created_at", { ascending: false }).limit(1),
+          ]);
+          remotePostsCount = pRes.count || 0;
+          remoteIssuesCount = iRes.count || 0;
+          remoteServicesCount = sRes.count || 0;
+          if (latestRes.data?.[0]) {
+            latestRemotePost = {
+              ...latestRes.data[0],
+              author: "Neighbour",
+              time: new Date(latestRes.data[0].created_at).toLocaleDateString(),
+            };
+          }
+        } catch (err) {
+          console.warn("Notice loading stats:", err.message);
+        }
+      }
+
+      const postsCount =
+        localPosts.length +
+        remotePostsCount +
+        (activeCommunity.isPublicDefault || (localPosts.length === 0 && remotePostsCount === 0)
+          ? STARTER_POSTS.length
+          : 0);
+      const issuesCount =
+        localIssues.length +
+        remoteIssuesCount +
+        (activeCommunity.isPublicDefault || (localIssues.length === 0 && remoteIssuesCount === 0)
+          ? STARTER_ISSUES.length
+          : 0);
+      const servicesCount =
+        localServices.length +
+        remoteServicesCount +
+        (activeCommunity.isPublicDefault || (localServices.length === 0 && remoteServicesCount === 0)
+          ? STARTER_SERVICES.length
+          : 0);
+
+      const latestPost = localPosts[0] || latestRemotePost || STARTER_POSTS[0];
+
+      return { postsCount, issuesCount, servicesCount, latestPost };
+    },
+    staleTime: 1000 * 60 * 2,
+  });
+
+  const stats = dashboardData;
 
   const callNumber = (num, label) => {
     const url = `tel:${num}`;
@@ -63,6 +130,8 @@ export default function HomeScreen({ navigation }) {
       .then((supported) => {
         if (supported) {
           Linking.openURL(url);
+        } else if (Platform.OS === "web" && typeof window !== "undefined") {
+          window.alert(`Emergency Contact: Call ${label} at ${num}`);
         } else {
           Alert.alert("Emergency Contact", `Call ${label} at: ${num}`);
         }
@@ -134,10 +203,7 @@ export default function HomeScreen({ navigation }) {
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
-          onRefresh={() => {
-            setRefreshing(true);
-            fetchDashboardStats();
-          }}
+          onRefresh={() => fetchDashboardStats()}
           colors={[colors.primary]}
         />
       }
@@ -275,6 +341,26 @@ export default function HomeScreen({ navigation }) {
           </TouchableOpacity>
         </View>
 
+        {/* Public V1 Banner / Optional Sign-In */}
+        {isGuest && (
+          <View style={styles.publicBanner}>
+            <View style={styles.publicBadge}>
+              <Ionicons name="globe-outline" size={14} color={colors.primaryDark} />
+              <Text style={styles.publicBadgeText}>V1 Open Access</Text>
+            </View>
+            <Text style={styles.publicBannerText} numberOfLines={1}>
+              All features unlocked for everyone
+            </Text>
+            <TouchableOpacity
+              style={styles.publicSignInBtn}
+              onPress={() => navigation.navigate("Auth")}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.publicSignInText}>Sign In</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
         {/* Quick Actions Grid */}
         <Text style={[styles.sectionTitle, { marginTop: 8 }]}>Quick Actions</Text>
         <View style={styles.actionsGrid}>
@@ -289,6 +375,29 @@ export default function HomeScreen({ navigation }) {
             />
           ))}
         </View>
+
+        {/* Latest Neighbourhood Pulse Preview */}
+        {stats.latestPost && (
+          <TouchableOpacity
+            style={styles.pulseCard}
+            onPress={() => navigation.navigate("Feed")}
+            activeOpacity={0.85}
+          >
+            <View style={styles.pulseHeader}>
+              <View style={styles.pulseTag}>
+                <Ionicons name="sparkles" size={13} color={colors.primaryDark} />
+                <Text style={styles.pulseTagText}>Latest in {activeCommunity.name}</Text>
+              </View>
+              <Text style={styles.pulseViewAll}>View Feed →</Text>
+            </View>
+            <Text style={styles.pulseContent} numberOfLines={2}>
+              {stats.latestPost.content}
+            </Text>
+            <Text style={styles.pulseMeta}>
+              {stats.latestPost.author || "Neighbour"} • {stats.latestPost.category || "General"}
+            </Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       {/* Emergency Helpline Bottom Sheet / Modal */}
@@ -587,6 +696,96 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.borderLight,
     ...shadows.card,
+  },
+  publicBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: "rgba(13,122,95,0.22)",
+    borderRadius: radii.lg,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 18,
+    ...shadows.sm,
+  },
+  publicBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: colors.primaryLight,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+  },
+  publicBadgeText: {
+    fontSize: 11.5,
+    fontWeight: "800",
+    color: colors.primaryDark,
+  },
+  publicBannerText: {
+    flex: 1,
+    fontSize: 12.5,
+    fontWeight: "600",
+    color: colors.textSecondary,
+  },
+  publicSignInBtn: {
+    backgroundColor: colors.primary,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: radii.pill,
+  },
+  publicSignInText: {
+    color: "#fff",
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  pulseCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radii.xl,
+    padding: 16,
+    marginTop: 18,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    ...shadows.card,
+  },
+  pulseHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 8,
+  },
+  pulseTag: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: colors.primaryLight,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+  },
+  pulseTagText: {
+    fontSize: 12,
+    fontWeight: "800",
+    color: colors.primaryDark,
+  },
+  pulseViewAll: {
+    fontSize: 13,
+    fontWeight: "800",
+    color: colors.primary,
+  },
+  pulseContent: {
+    fontSize: 14.5,
+    color: colors.text,
+    lineHeight: 20,
+    fontWeight: "600",
+    marginBottom: 6,
+  },
+  pulseMeta: {
+    fontSize: 12,
+    color: colors.textMuted,
+    fontWeight: "600",
   },
   modalOverlay: {
     flex: 1,

@@ -18,6 +18,12 @@ import colors, { shadows, radii } from "../theme/colors";
 import { SERVICE_CATEGORIES } from "../constants/categories";
 import { supabase, isSupabaseConfigured } from "../config/supabase";
 import { useAuth } from "../context/AuthContext";
+import {
+  PUBLIC_COMMUNITY,
+  PUBLIC_GUEST_USER,
+  STORAGE_KEYS,
+  isUuid,
+} from "../constants/publicDefaults";
 
 export default function AddServiceScreen({ navigation }) {
   const { community, user } = useAuth();
@@ -59,12 +65,6 @@ export default function AddServiceScreen({ navigation }) {
       newErrors.startingPrice = "Starting price must be at least ₹50.";
     }
 
-    if (!user?.id) {
-      newErrors.general = "Please log in to your resident account before listing a service.";
-    } else if (!community?.id) {
-      newErrors.general = "Please join a community first to list your service.";
-    }
-
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
       const topError =
@@ -82,11 +82,14 @@ export default function AddServiceScreen({ navigation }) {
     setGeneralError("");
     setProcessing(true);
 
+    const activeUser = user || PUBLIC_GUEST_USER;
+    const activeCommunity = community || PUBLIC_COMMUNITY;
+
     try {
       const newService = {
         id: `srv_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-        provider_id: user?.id || "provider",
-        community_id: community?.id || null,
+        provider_id: activeUser.id,
+        community_id: activeCommunity.id,
         category,
         name: name.trim(),
         location: cleanPhone,
@@ -101,29 +104,29 @@ export default function AddServiceScreen({ navigation }) {
 
       // 1. Persist immediately to local storage
       try {
-        const storedRaw = await AsyncStorage.getItem("@nestly_local_services");
+        const storedRaw = await AsyncStorage.getItem(STORAGE_KEYS.LOCAL_SERVICES);
         const storedList = storedRaw ? JSON.parse(storedRaw) : [];
         const updatedList = [
           newService,
           ...storedList.filter((s) => s.id !== newService.id && s.name !== newService.name),
         ];
-        await AsyncStorage.setItem("@nestly_local_services", JSON.stringify(updatedList));
+        await AsyncStorage.setItem(STORAGE_KEYS.LOCAL_SERVICES, JSON.stringify(updatedList));
       } catch (storageErr) {
         console.warn("Local services storage notice:", storageErr.message);
       }
 
       // 2. Optimistically update React Query cache so it is immediately visible
-      queryClient.setQueryData(["community_services", community?.id], (old) => {
+      queryClient.setQueryData(["community_services", activeCommunity.id], (old) => {
         const list = Array.isArray(old) ? old : [];
         return [newService, ...list.filter((s) => s.name !== newService.name)];
       });
 
-      // 3. Background sync to Supabase if configured (non-blocking)
-      if (isSupabaseConfigured && user?.id) {
+      // 3. Background sync to Supabase if configured with a real UUID user
+      if (isSupabaseConfigured && isUuid(activeUser.id)) {
         try {
           const { error } = await supabase.from("services").insert({
-            provider_id: user.id,
-            community_id: community?.id || null,
+            provider_id: activeUser.id,
+            community_id: isUuid(activeCommunity.id) ? activeCommunity.id : null,
             category,
             name: name.trim(),
             location: cleanPhone,
@@ -144,11 +147,20 @@ export default function AddServiceScreen({ navigation }) {
         }
       }
 
-      Alert.alert(
-        "Listing Published",
-        `"${name.trim()}" is now live in ${community?.name || "your community"}.\n\nResidents in your area can now call and book your services directly.`,
-        [{ text: "View Services", onPress: () => navigation.goBack() }]
-      );
+      await queryClient.invalidateQueries({ queryKey: ["dashboard_stats"] });
+
+      if (Platform.OS === "web" && typeof window !== "undefined") {
+        window.alert(
+          `Listing Published! "${name.trim()}" is now live in ${activeCommunity.name}.`
+        );
+        navigation.goBack();
+      } else {
+        Alert.alert(
+          "Listing Published",
+          `"${name.trim()}" is now live in ${activeCommunity.name}.\n\nResidents in your area can now call and book your services directly.`,
+          [{ text: "View Services", onPress: () => navigation.goBack() }]
+        );
+      }
     } catch (err) {
       Alert.alert("Listing Error", err.message || "Failed to save service listing.");
     } finally {

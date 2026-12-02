@@ -194,9 +194,9 @@ create policy "Users can view own profile" on public.users
 create policy "Users can update own profile" on public.users
   for update using (auth.uid() = id);
 
--- Any authenticated user can view communities (needed to browse/join).
-create policy "Authenticated users can view communities" on public.communities
-  for select using (auth.role() = 'authenticated');
+-- V1 Open Public Access: anyone can browse communities, posts, comments, services, and issues.
+create policy "Public can view communities" on public.communities
+  for select using (true);
 
 -- Members can see and manage their own membership rows.
 create policy "Users can view their memberships" on public.community_members
@@ -204,37 +204,30 @@ create policy "Users can view their memberships" on public.community_members
 create policy "Users can request to join" on public.community_members
   for insert with check (auth.uid() = user_id);
 
--- Posts/issues/services/events: readable by any approved member of that
--- community; writable by the authenticated owner. Adjust the `exists`
--- subquery to your approval flow as the app matures.
-create policy "Members can view community posts" on public.posts
-  for select using (
-    exists (
-      select 1 from public.community_members cm
-      where cm.community_id = posts.community_id
-        and cm.user_id = auth.uid()
-        and cm.status = 'approved'
-    )
-  );
+-- Posts, comments, issues, services, and announcements: publicly readable for V1;
+-- writable by authenticated owners.
+create policy "Public can view community posts" on public.posts
+  for select using (true);
 create policy "Members can create posts" on public.posts
   for insert with check (auth.uid() = user_id);
 
-create policy "Members can view community issues" on public.issues
-  for select using (
-    exists (
-      select 1 from public.community_members cm
-      where cm.community_id = issues.community_id
-        and cm.user_id = auth.uid()
-        and cm.status = 'approved'
-    )
-  );
+create policy "Public can view post comments" on public.comments
+  for select using (true);
+create policy "Authenticated users can comment" on public.comments
+  for insert with check (auth.uid() = user_id);
+
+create policy "Public can view community issues" on public.issues
+  for select using (true);
 create policy "Members can report issues" on public.issues
   for insert with check (auth.uid() = user_id);
 
-create policy "Anyone authenticated can view services" on public.services
-  for select using (auth.role() = 'authenticated');
+create policy "Public can view services" on public.services
+  for select using (true);
 create policy "Providers manage own services" on public.services
   for all using (auth.uid() = provider_id);
+
+create policy "Public can view announcements" on public.announcements
+  for select using (true);
 
 create policy "Users view own notifications" on public.notifications
   for select using (auth.uid() = user_id);

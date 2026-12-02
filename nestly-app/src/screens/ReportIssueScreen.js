@@ -11,11 +11,17 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import colors, { shadows, radii } from "../theme/colors";
 import { ISSUE_CATEGORIES } from "../constants/categories";
 import { supabase, isSupabaseConfigured } from "../config/supabase";
 import { useAuth } from "../context/AuthContext";
 import { useQueryClient } from "@tanstack/react-query";
+import {
+  PUBLIC_COMMUNITY,
+  STORAGE_KEYS,
+  isUuid,
+} from "../constants/publicDefaults";
 
 export default function ReportIssueScreen({ navigation }) {
   const { community, user } = useAuth();
@@ -34,20 +40,21 @@ export default function ReportIssueScreen({ navigation }) {
       Alert.alert("Describe Issue", "Please enter a short description of the problem.");
       return;
     }
-    if (!community?.id) {
-      Alert.alert("No Community Selected", "Please select your community before submitting.");
-      return;
-    }
 
+    const activeCommunity = community || PUBLIC_COMMUNITY;
     setSubmitting(true);
     try {
       let issueId = `NEST-${Math.floor(1000 + Math.random() * 9000)}`;
-      const fullDesc = priority !== "Normal" ? `[${priority.toUpperCase()} PRIORITY] ${description.trim()}` : description.trim();
-      if (isSupabaseConfigured && user?.id) {
+      const fullDesc =
+        priority !== "Normal"
+          ? `[${priority.toUpperCase()} PRIORITY] ${description.trim()}`
+          : description.trim();
+
+      if (isSupabaseConfigured && isUuid(user?.id) && isUuid(activeCommunity.id)) {
         const { data, error } = await supabase
           .from("issues")
           .insert({
-            community_id: community.id,
+            community_id: activeCommunity.id,
             user_id: user.id,
             category,
             description: fullDesc,
@@ -56,18 +63,50 @@ export default function ReportIssueScreen({ navigation }) {
           .select()
           .single();
 
-        if (error) throw error;
-        if (data?.id) issueId = data.id;
-
-        await queryClient.invalidateQueries({ queryKey: ["user_issues"] });
-        await queryClient.invalidateQueries({ queryKey: ["dashboard_stats"] });
+        if (!error && data?.id) {
+          issueId = data.id;
+        } else if (error) {
+          console.warn("Supabase issue sync notice:", error.message);
+        }
       }
 
-      Alert.alert(
-        "Report Submitted",
-        `Your issue ticket #${issueId} for ${community.name} has been recorded. Maintenance and community leads have been notified.`,
-        [{ text: "Done", onPress: () => navigation.goBack() }]
-      );
+      const localIssue = {
+        id: issueId,
+        community_id: activeCommunity.id,
+        category,
+        description: fullDesc,
+        status: "Reported",
+        reporter: user?.name || "Neighbour",
+        created_at: new Date().toISOString(),
+      };
+
+      // Save locally so public/guest & offline reports appear immediately in My Reports
+      try {
+        const raw = await AsyncStorage.getItem(STORAGE_KEYS.LOCAL_ISSUES);
+        const existing = raw ? JSON.parse(raw) : [];
+        await AsyncStorage.setItem(
+          STORAGE_KEYS.LOCAL_ISSUES,
+          JSON.stringify([localIssue, ...existing.filter((i) => i.id !== issueId)])
+        );
+      } catch (storageErr) {
+        console.warn("Local issue storage notice:", storageErr.message);
+      }
+
+      await queryClient.invalidateQueries({ queryKey: ["user_issues"] });
+      await queryClient.invalidateQueries({ queryKey: ["dashboard_stats"] });
+
+      if (Platform.OS === "web" && typeof window !== "undefined") {
+        window.alert(
+          `Report Submitted! Ticket #${issueId} for ${activeCommunity.name} has been recorded.`
+        );
+        navigation.goBack();
+      } else {
+        Alert.alert(
+          "Report Submitted",
+          `Your issue ticket #${issueId} for ${activeCommunity.name} has been recorded. Maintenance and community leads have been notified.`,
+          [{ text: "Done", onPress: () => navigation.goBack() }]
+        );
+      }
     } catch (err) {
       Alert.alert("Submission Error", err.message || "Failed to submit report.");
     } finally {

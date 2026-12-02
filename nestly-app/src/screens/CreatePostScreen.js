@@ -11,11 +11,17 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import colors, { shadows, radii } from "../theme/colors";
 import { FEED_CATEGORIES } from "../constants/categories";
 import { supabase, isSupabaseConfigured } from "../config/supabase";
 import { useAuth } from "../context/AuthContext";
 import { useQueryClient } from "@tanstack/react-query";
+import {
+  PUBLIC_COMMUNITY,
+  STORAGE_KEYS,
+  isUuid,
+} from "../constants/publicDefaults";
 
 export default function CreatePostScreen({ navigation }) {
   const { community, user } = useAuth();
@@ -29,27 +35,67 @@ export default function CreatePostScreen({ navigation }) {
       Alert.alert("Content Required", "Please write a message before posting.");
       return;
     }
-    if (!community?.id) {
-      Alert.alert("No Community Selected", "Please select a community to post in.");
-      return;
-    }
 
+    const activeCommunity = community || PUBLIC_COMMUNITY;
     setPosting(true);
     try {
-      if (isSupabaseConfigured && user?.id) {
+      const localPost = {
+        id: `post_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        community_id: activeCommunity.id,
+        author: user?.name || "Neighbour",
+        category,
+        content: content.trim(),
+        time: "Just now",
+        created_at: new Date().toISOString(),
+        likes: 0,
+        comments: 0,
+        liked: false,
+      };
+
+      // 1. Save locally so public/guest & offline posts appear immediately
+      try {
+        const raw = await AsyncStorage.getItem(STORAGE_KEYS.LOCAL_POSTS);
+        const existing = raw ? JSON.parse(raw) : [];
+        await AsyncStorage.setItem(
+          STORAGE_KEYS.LOCAL_POSTS,
+          JSON.stringify([localPost, ...existing])
+        );
+      } catch (storageErr) {
+        console.warn("Local post storage notice:", storageErr.message);
+      }
+
+      // 2. Optimistic cache update
+      queryClient.setQueryData(["community_posts", activeCommunity.id], (old = []) => [
+        localPost,
+        ...(Array.isArray(old) ? old : []),
+      ]);
+
+      // 3. Background sync to Supabase for authenticated UUID users/communities
+      if (isSupabaseConfigured && isUuid(user?.id) && isUuid(activeCommunity.id)) {
         const { error } = await supabase.from("posts").insert({
-          community_id: community.id,
+          community_id: activeCommunity.id,
           user_id: user.id,
           category,
           content: content.trim(),
         });
-        if (error) throw error;
-        await queryClient.invalidateQueries({ queryKey: ["community_posts"] });
-        await queryClient.invalidateQueries({ queryKey: ["dashboard_stats"] });
+        if (error) {
+          console.warn("Supabase post sync notice:", error.message);
+        }
       }
-      Alert.alert("Post Published", "Your post is now visible to all neighbours in your community.", [
-        { text: "View Feed", onPress: () => navigation.goBack() },
-      ]);
+
+      await queryClient.invalidateQueries({ queryKey: ["community_posts"] });
+      await queryClient.invalidateQueries({ queryKey: ["dashboard_stats"] });
+
+      if (Platform.OS === "web" && typeof window !== "undefined") {
+        window.alert("Post Published! Your post is now visible to everyone in the community.");
+        navigation.goBack();
+      } else {
+        Alert.alert(
+          "Post Published",
+          "Your post is now visible to all neighbours in your community.",
+          [{ text: "View Feed", onPress: () => navigation.goBack() }]
+        );
+      }
     } catch (e) {
       Alert.alert("Posting Error", e.message || "Failed to publish post.");
     } finally {

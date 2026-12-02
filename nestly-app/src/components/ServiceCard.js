@@ -1,8 +1,9 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Alert,
   Linking,
   Modal,
+  Platform,
   StyleSheet,
   Text,
   TextInput,
@@ -20,7 +21,15 @@ export default function ServiceCard({ service }) {
   const [flatNumber, setFlatNumber] = useState("");
   const [timeSlot, setTimeSlot] = useState("Today, As soon as possible");
   const [bookingNote, setBookingNote] = useState("");
+  const [bookingError, setBookingError] = useState("");
   const [confirmed, setConfirmed] = useState(false);
+  const timerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
 
   const handleCall = () => {
     const url = `tel:${phoneNumber}`;
@@ -38,21 +47,35 @@ export default function ServiceCard({ service }) {
   };
 
   const handleConfirmBooking = () => {
+    if (!flatNumber.trim()) {
+      setBookingError("Please enter your flat, house, or street address.");
+      return;
+    }
+    setBookingError("");
     setConfirmed(true);
-    setTimeout(() => {
+    timerRef.current = setTimeout(() => {
       setBookingModalVisible(false);
       setConfirmed(false);
-      Alert.alert(
-        "Booking Confirmed! 🛠️",
+      const savedFlat = flatNumber.trim();
+      setFlatNumber("");
+      setBookingNote("");
+
+      const summary =
         `Your request for ${service.name} (${service.category}) has been submitted.\n\n` +
+        `• Location: ${savedFlat}\n` +
+        `• Preferred Time: ${timeSlot}\n` +
         `• Estimated Visit Charge: ₹${price}\n` +
         `• Provider: ${service.name} (${phoneNumber})\n\n` +
-        `The provider has been notified and will call you shortly.`,
-        [
+        `The provider has been notified and will call you shortly.`;
+
+      if (Platform.OS === "web" && typeof window !== "undefined") {
+        window.alert(`Booking Confirmed! 🛠️\n\n${summary}`);
+      } else {
+        Alert.alert("Booking Confirmed! 🛠️", summary, [
           { text: "Call Provider", onPress: handleCall },
           { text: "Done", style: "cancel" },
-        ]
-      );
+        ]);
+      }
     }, 400);
   };
 
@@ -97,6 +120,12 @@ export default function ServiceCard({ service }) {
           </Text>
         </View>
       </View>
+
+      {service.description ? (
+        <Text style={styles.description} numberOfLines={2}>
+          {service.description}
+        </Text>
+      ) : null}
 
       {/* Action Buttons - large and senior accessible */}
       <View style={styles.actionsRow}>
@@ -161,12 +190,18 @@ export default function ServiceCard({ service }) {
             {/* Flat / Location Input */}
             <Text style={styles.inputLabel}>Flat / Villa / House Number *</Text>
             <TextInput
-              style={styles.input}
+              style={[styles.input, bookingError && { borderColor: colors.danger }]}
               placeholder="e.g. Flat 304, Tower B"
               placeholderTextColor={colors.textMuted}
               value={flatNumber}
-              onChangeText={setFlatNumber}
+              onChangeText={(t) => {
+                setFlatNumber(t);
+                if (bookingError) setBookingError("");
+              }}
             />
+            {bookingError ? (
+              <Text style={styles.bookingErrorText}>{bookingError}</Text>
+            ) : null}
 
             {/* Time Slot */}
             <Text style={styles.inputLabel}>Preferred Visit Timing</Text>
@@ -289,6 +324,19 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     color: colors.textMuted,
     fontWeight: "600",
+  },
+  description: {
+    fontSize: 13.5,
+    color: colors.textSecondary,
+    lineHeight: 19,
+    marginBottom: 14,
+  },
+  bookingErrorText: {
+    fontSize: 12.5,
+    color: colors.danger,
+    fontWeight: "700",
+    marginTop: -6,
+    marginBottom: 8,
   },
   actionsRow: {
     flexDirection: "row",

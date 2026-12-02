@@ -1,10 +1,11 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
   RefreshControl,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
@@ -17,11 +18,26 @@ import IssueCard from "../components/IssueCard";
 import { SERVICE_CATEGORIES } from "../constants/categories";
 import { supabase, isSupabaseConfigured } from "../config/supabase";
 import { useAuth } from "../context/AuthContext";
+import {
+  PUBLIC_COMMUNITY,
+  STARTER_ISSUES,
+  STARTER_SERVICES,
+  STORAGE_KEYS,
+  isUuid,
+} from "../constants/publicDefaults";
 
-export default function ServicesScreen({ navigation }) {
+export default function ServicesScreen({ navigation, route }) {
   const { community, user } = useAuth();
-  const [tab, setTab] = useState("services"); // 'services' | 'issues'
+  const activeCommunity = community || PUBLIC_COMMUNITY;
+  const [tab, setTab] = useState(route?.params?.initialTab || "services"); // 'services' | 'issues'
   const [category, setCategory] = useState("All");
+  const [searchQuery, setSearchQuery] = useState("");
+
+  useEffect(() => {
+    if (route?.params?.initialTab) {
+      setTab(route.params.initialTab);
+    }
+  }, [route?.params?.initialTab]);
 
   // Community services query
   const {
@@ -30,11 +46,11 @@ export default function ServicesScreen({ navigation }) {
     isRefetching: servicesRefetching,
     refetch: refetchServices,
   } = useQuery({
-    queryKey: ["community_services", community?.id],
+    queryKey: ["community_services", activeCommunity.id],
     queryFn: async () => {
       let localServices = [];
       try {
-        const stored = await AsyncStorage.getItem("@nestly_local_services");
+        const stored = await AsyncStorage.getItem(STORAGE_KEYS.LOCAL_SERVICES);
         if (stored) {
           localServices = JSON.parse(stored);
         }
@@ -46,8 +62,8 @@ export default function ServicesScreen({ navigation }) {
       if (isSupabaseConfigured) {
         try {
           let query = supabase.from("services").select("*").order("created_at", { ascending: false });
-          if (community?.id) {
-            query = query.or(`community_id.eq.${community.id},community_id.is.null`);
+          if (isUuid(activeCommunity.id)) {
+            query = query.or(`community_id.eq.${activeCommunity.id},community_id.is.null`);
           }
           const { data, error } = await query;
           if (!error && Array.isArray(data)) {
@@ -58,7 +74,7 @@ export default function ServicesScreen({ navigation }) {
         }
       }
 
-      // Merge local and remote, deduplicating by ID and name
+      // Merge local, remote, and starter services, deduplicating by ID and name
       const combined = [...localServices];
       const seenIds = new Set(combined.map((s) => s.id));
       const seenNames = new Set(combined.map((s) => s.name?.toLowerCase()));
@@ -67,6 +83,16 @@ export default function ServicesScreen({ navigation }) {
         if (!seenIds.has(item.id) && !seenNames.has(item.name?.toLowerCase())) {
           combined.push(item);
           seenIds.add(item.id);
+          if (item.name) seenNames.add(item.name.toLowerCase());
+        }
+      }
+
+      if (activeCommunity.isPublicDefault || combined.length === 0) {
+        for (const item of STARTER_SERVICES) {
+          if (!seenIds.has(item.id) && !seenNames.has(item.name?.toLowerCase())) {
+            combined.push(item);
+            seenIds.add(item.id);
+          }
         }
       }
 
@@ -75,30 +101,71 @@ export default function ServicesScreen({ navigation }) {
     staleTime: 1000 * 60 * 3,
   });
 
-  // Cached Issues Query
+  // Cached Issues Query (local + remote + starter public issues)
   const {
     data: issues = [],
     isLoading: issuesLoading,
     isRefetching: issuesRefetching,
     refetch: refetchIssues,
   } = useQuery({
-    queryKey: ["user_issues", user?.id],
+    queryKey: ["user_issues", user?.id || "public"],
     queryFn: async () => {
-      if (!isSupabaseConfigured) return [];
-      let req = supabase.from("issues").select("*").order("created_at", { ascending: false });
-      if (user?.id) req = req.eq("user_id", user.id);
-      const { data, error } = await req;
-      if (error) throw error;
-      return data || [];
+      let localIssues = [];
+      try {
+        const stored = await AsyncStorage.getItem(STORAGE_KEYS.LOCAL_ISSUES);
+        if (stored) {
+          localIssues = JSON.parse(stored);
+        }
+      } catch (e) {}
+
+      let remoteIssues = [];
+      if (isSupabaseConfigured && isUuid(user?.id)) {
+        try {
+          const { data, error } = await supabase
+            .from("issues")
+            .select("*")
+            .eq("user_id", user.id)
+            .order("created_at", { ascending: false });
+          if (!error && Array.isArray(data)) {
+            remoteIssues = data;
+          }
+        } catch (e) {}
+      }
+
+      const combined = [...localIssues];
+      const seenIds = new Set(combined.map((i) => i.id));
+      for (const item of remoteIssues) {
+        if (!seenIds.has(item.id)) {
+          combined.push(item);
+          seenIds.add(item.id);
+        }
+      }
+
+      if (activeCommunity.isPublicDefault || combined.length === 0) {
+        for (const item of STARTER_ISSUES) {
+          if (!seenIds.has(item.id)) {
+            combined.push(item);
+            seenIds.add(item.id);
+          }
+        }
+      }
+
+      return combined;
     },
-    enabled: Boolean(user?.id),
     staleTime: 1000 * 60 * 3,
   });
 
-  const filteredServices =
-    category === "All"
-      ? services
-      : services.filter((s) => s.category?.toLowerCase().includes(category.toLowerCase()));
+  const filteredServices = services.filter((s) => {
+    const matchesCategory =
+      category === "All" || s.category?.toLowerCase().includes(category.toLowerCase());
+    const q = searchQuery.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      s.name?.toLowerCase().includes(q) ||
+      s.category?.toLowerCase().includes(q) ||
+      s.description?.toLowerCase().includes(q);
+    return matchesCategory && matchesSearch;
+  });
 
   const isCurrentLoading = tab === "services" ? servicesLoading : issuesLoading;
   const isCurrentRefetching = tab === "services" ? servicesRefetching : issuesRefetching;
@@ -180,6 +247,23 @@ export default function ServicesScreen({ navigation }) {
               </View>
               <Ionicons name="chevron-forward" size={18} color={colors.primary} />
             </TouchableOpacity>
+
+            {/* Search Bar */}
+            <View style={styles.searchBox}>
+              <Ionicons name="search" size={18} color={colors.textMuted} />
+              <TextInput
+                style={styles.searchInput}
+                placeholder="Search plumber, electrician, AC repair..."
+                placeholderTextColor={colors.textMuted}
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+              />
+              {searchQuery.length > 0 && (
+                <TouchableOpacity onPress={() => setSearchQuery("")}>
+                  <Ionicons name="close-circle" size={18} color={colors.textMuted} />
+                </TouchableOpacity>
+              )}
+            </View>
 
             {/* Category Filter Chips */}
             <View style={{ height: 46, marginBottom: 8 }}>
@@ -400,6 +484,25 @@ const styles = StyleSheet.create({
     color: colors.text,
     marginTop: 2,
     lineHeight: 16,
+  },
+  searchBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    borderRadius: radii.md,
+    paddingHorizontal: 14,
+    height: 44,
+    marginHorizontal: 20,
+    marginBottom: 10,
+    gap: 8,
+    ...shadows.sm,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 14.5,
+    color: colors.text,
   },
   filterBar: {
     paddingHorizontal: 20,

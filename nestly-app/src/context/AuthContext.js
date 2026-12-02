@@ -3,24 +3,19 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as WebBrowser from "expo-web-browser";
 import { makeRedirectUri } from "expo-auth-session";
 import { supabase, isSupabaseConfigured } from "../config/supabase";
+import { PUBLIC_COMMUNITY, PUBLIC_GUEST_USER } from "../constants/publicDefaults";
 
 WebBrowser.maybeCompleteAuthSession();
 
-const FALLBACK_USER = {
-  id: "u_resident",
-  name: "Resident",
-  email: "resident@nestly.app",
-  phone: null,
-  profile_photo: null,
-};
+const FALLBACK_USER = PUBLIC_GUEST_USER;
 
 const AuthContext = createContext(null);
 
 const STORAGE_KEY = "@nestly_session_v1";
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null);
-  const [community, setCommunity] = useState(null);
+  const [user, setUser] = useState(PUBLIC_GUEST_USER);
+  const [community, setCommunity] = useState(PUBLIC_COMMUNITY);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -249,8 +244,17 @@ export function AuthProvider({ children }) {
 
   async function joinCommunity(nextCommunity) {
     setCommunity(nextCommunity);
-    await persistSession(user, nextCommunity);
+    await persistSession(user || PUBLIC_GUEST_USER, nextCommunity);
     return nextCommunity;
+  }
+
+  async function continueAsGuest() {
+    const nextUser = PUBLIC_GUEST_USER;
+    const nextComm = community || PUBLIC_COMMUNITY;
+    setUser(nextUser);
+    setCommunity(nextComm);
+    await persistSession(nextUser, nextComm);
+    return nextUser;
   }
 
   async function signOut() {
@@ -259,8 +263,8 @@ export function AuthProvider({ children }) {
         await supabase.auth.signOut();
       } catch (e) {}
     }
-    setUser(null);
-    setCommunity(null);
+    setUser(PUBLIC_GUEST_USER);
+    setCommunity(PUBLIC_COMMUNITY);
     await AsyncStorage.removeItem(STORAGE_KEY);
   }
 
@@ -270,8 +274,10 @@ export function AuthProvider({ children }) {
     loading,
     isAuthenticated: Boolean(user),
     hasCommunity: Boolean(community),
+    isGuest: Boolean(user?.isGuest),
     signIn,
     signInWithGoogle,
+    continueAsGuest,
     signOut,
     joinCommunity,
   };
