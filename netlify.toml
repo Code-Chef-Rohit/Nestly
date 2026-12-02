@@ -1,0 +1,10 @@
+[build]
+  base = "nestly-app"
+  command = "npm ci && npx expo export --platform web"
+  publish = "dist"
+
+# Single-page app: send every route to index.html so client-side navigation works on refresh
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
