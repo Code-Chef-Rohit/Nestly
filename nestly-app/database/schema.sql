@@ -188,21 +188,27 @@ alter table public.marketplace enable row level security;
 alter table public.notifications enable row level security;
 alter table public.announcements enable row level security;
 
--- Users can read their own row and update it.
+-- Users can read, insert, and update their own profile row.
 create policy "Users can view own profile" on public.users
   for select using (auth.uid() = id);
+create policy "Users can insert own profile" on public.users
+  for insert with check (auth.uid() = id);
 create policy "Users can update own profile" on public.users
   for update using (auth.uid() = id);
 
 -- V1 Open Public Access: anyone can browse communities, posts, comments, services, and issues.
 create policy "Public can view communities" on public.communities
   for select using (true);
+create policy "Authenticated users can create communities" on public.communities
+  for insert with check (auth.uid() = admin_id);
 
 -- Members can see and manage their own membership rows.
 create policy "Users can view their memberships" on public.community_members
   for select using (auth.uid() = user_id);
 create policy "Users can request to join" on public.community_members
   for insert with check (auth.uid() = user_id);
+create policy "Users can update their memberships" on public.community_members
+  for update using (auth.uid() = user_id);
 
 -- Posts, comments, issues, services, and announcements: publicly readable for V1;
 -- writable by authenticated owners.

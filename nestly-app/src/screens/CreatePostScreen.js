@@ -17,6 +17,7 @@ import { FEED_CATEGORIES } from "../constants/categories";
 import { supabase, isSupabaseConfigured } from "../config/supabase";
 import { useAuth } from "../context/AuthContext";
 import { useQueryClient } from "@tanstack/react-query";
+import { showAlert } from "../utils/platformAlert";
 import {
   PUBLIC_COMMUNITY,
   STORAGE_KEYS,
@@ -32,7 +33,7 @@ export default function CreatePostScreen({ navigation }) {
 
   async function handleSubmit() {
     if (!content.trim()) {
-      Alert.alert("Content Required", "Please write a message before posting.");
+      showAlert("Content Required", "Please write a message before posting.");
       return;
     }
 
@@ -97,7 +98,7 @@ export default function CreatePostScreen({ navigation }) {
         );
       }
     } catch (e) {
-      Alert.alert("Posting Error", e.message || "Failed to publish post.");
+      showAlert("Posting Error", e.message || "Failed to publish post.");
     } finally {
       setPosting(false);
     }

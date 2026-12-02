@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import colors, { shadows, radii } from "../theme/colors";
+import { showAlert } from "../utils/platformAlert";
 
 export default function ServiceCard({ service }) {
   const phoneNumber = service.phone || service.location || "9876543210";
@@ -38,11 +39,11 @@ export default function ServiceCard({ service }) {
         if (supported) {
           Linking.openURL(url);
         } else {
-          Alert.alert("Contact Service", `Call ${service.name} at: ${phoneNumber}`);
+          showAlert("Contact Service", `Call ${service.name} at: ${phoneNumber}`);
         }
       })
       .catch(() => {
-        Alert.alert("Contact Service", `Call ${service.name} at: ${phoneNumber}`);
+        showAlert("Contact Service", `Call ${service.name} at: ${phoneNumber}`);
       });
   };
 

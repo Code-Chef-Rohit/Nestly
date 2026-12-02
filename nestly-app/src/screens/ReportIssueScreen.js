@@ -17,6 +17,7 @@ import { ISSUE_CATEGORIES } from "../constants/categories";
 import { supabase, isSupabaseConfigured } from "../config/supabase";
 import { useAuth } from "../context/AuthContext";
 import { useQueryClient } from "@tanstack/react-query";
+import { showAlert } from "../utils/platformAlert";
 import {
   PUBLIC_COMMUNITY,
   STORAGE_KEYS,
@@ -33,11 +34,11 @@ export default function ReportIssueScreen({ navigation }) {
 
   async function handleSubmit() {
     if (!category) {
-      Alert.alert("Choose Category", "Please tap one of the issue categories below.");
+      showAlert("Choose Category", "Please tap one of the issue categories below.");
       return;
     }
     if (!description.trim()) {
-      Alert.alert("Describe Issue", "Please enter a short description of the problem.");
+      showAlert("Describe Issue", "Please enter a short description of the problem.");
       return;
     }
 
@@ -108,7 +109,7 @@ export default function ReportIssueScreen({ navigation }) {
         );
       }
     } catch (err) {
-      Alert.alert("Submission Error", err.message || "Failed to submit report.");
+      showAlert("Submission Error", err.message || "Failed to submit report.");
     } finally {
       setSubmitting(false);
     }

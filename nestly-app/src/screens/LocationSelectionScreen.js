@@ -12,11 +12,13 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Location from "expo-location";
 import colors, { shadows, radii } from "../theme/colors";
 import { supabase, isSupabaseConfigured } from "../config/supabase";
 import { useAuth } from "../context/AuthContext";
-import { PUBLIC_COMMUNITY, isUuid } from "../constants/publicDefaults";
+import { PUBLIC_COMMUNITY, STORAGE_KEYS, isUuid } from "../constants/publicDefaults";
+import { showAlert } from "../utils/platformAlert";
 
 export default function LocationSelectionScreen({ navigation }) {
   const { joinCommunity, user } = useAuth();
@@ -47,27 +49,61 @@ export default function LocationSelectionScreen({ navigation }) {
   }, [query]);
 
   async function loadCommunities(searchTerm) {
+    setLoading(true);
+    let localComms = [];
+    try {
+      const raw = await AsyncStorage.getItem(STORAGE_KEYS.LOCAL_COMMUNITIES);
+      if (raw) localComms = JSON.parse(raw);
+    } catch (e) {}
+
+    const baseList = [
+      PUBLIC_COMMUNITY,
+      ...localComms.filter((c) => c.id !== PUBLIC_COMMUNITY.id),
+    ];
+
     if (!isSupabaseConfigured) {
-      setCommunities([PUBLIC_COMMUNITY]);
+      const filtered = searchTerm
+        ? baseList.filter(
+            (c) =>
+              c.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+              c.address?.toLowerCase().includes(searchTerm.toLowerCase())
+          )
+        : baseList;
+      setCommunities(filtered);
       setLoading(false);
       return;
     }
-    setLoading(true);
+
     try {
       let req = supabase.from("communities").select("*").order("name");
       if (searchTerm) {
         req = req.or(`name.ilike.%${searchTerm}%,address.ilike.%${searchTerm}%`);
       }
       const { data, error: qErr } = await req.limit(15);
-      const list = !qErr && Array.isArray(data) ? data : [];
+      const remoteList = !qErr && Array.isArray(data) ? data : [];
+      const merged = [...baseList];
+      const seenIds = new Set(merged.map((c) => c.id));
+      for (const item of remoteList) {
+        if (!seenIds.has(item.id)) {
+          merged.push(item);
+          seenIds.add(item.id);
+        }
+      }
       if (!searchTerm) {
-        setCommunities([PUBLIC_COMMUNITY, ...list.filter((c) => c.id !== PUBLIC_COMMUNITY.id)]);
+        setCommunities(merged);
       } else {
-        setCommunities(list);
+        const qLower = searchTerm.toLowerCase();
+        setCommunities(
+          merged.filter(
+            (c) =>
+              c.name?.toLowerCase().includes(qLower) ||
+              c.address?.toLowerCase().includes(qLower)
+          )
+        );
       }
     } catch (e) {
       console.warn("Location screen load error:", e);
-      setCommunities([PUBLIC_COMMUNITY]);
+      setCommunities(baseList);
     } finally {
       setLoading(false);
     }
@@ -135,15 +171,11 @@ export default function LocationSelectionScreen({ navigation }) {
 
   async function handleCreateCommunity() {
     if (!newName.trim()) {
-      Alert.alert("Name Required", "Please enter your apartment or society name.");
+      showAlert("Name Required", "Please enter your apartment or society name.");
       return;
     }
     setCreating(true);
     try {
-      const code = (
-        newName.trim().substring(0, 3).toUpperCase() + Math.floor(100 + Math.random() * 900)
-      ).replace(/[^A-Z0-9]/g, "X");
-
       if (isSupabaseConfigured && isUuid(user?.id)) {
         const { data, error: insErr } = await supabase
           .from("communities")
@@ -169,12 +201,21 @@ export default function LocationSelectionScreen({ navigation }) {
         name: newName.trim(),
         address: newAddress.trim() || newName.trim(),
       };
+      try {
+        const raw = await AsyncStorage.getItem(STORAGE_KEYS.LOCAL_COMMUNITIES);
+        const existing = raw ? JSON.parse(raw) : [];
+        await AsyncStorage.setItem(
+          STORAGE_KEYS.LOCAL_COMMUNITIES,
+          JSON.stringify([localComm, ...existing])
+        );
+      } catch (storageErr) {}
+
       setCreateModalVisible(false);
       setNewName("");
       setNewAddress("");
       await handleSelectCommunity(localComm);
     } catch (err) {
-      Alert.alert("Creation Error", err.message || "Failed to create community.");
+      showAlert("Creation Error", err.message || "Failed to create community.");
     } finally {
       setCreating(false);
     }
@@ -183,6 +224,19 @@ export default function LocationSelectionScreen({ navigation }) {
   return (
     <View style={styles.container}>
       <View style={styles.contentWrap}>
+        {/* Back button when opened from MainStack */}
+        {navigation?.canGoBack() ? (
+          <TouchableOpacity
+            style={styles.backBtn}
+            onPress={() => navigation.goBack()}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+          >
+            <Ionicons name="arrow-back" size={24} color={colors.text} />
+          </TouchableOpacity>
+        ) : null}
+
         {/* Branded Logo Header */}
         <View style={styles.header}>
           <View style={styles.iconWrap}>
@@ -386,6 +440,11 @@ const styles = StyleSheet.create({
   header: {
     alignItems: "center",
     marginBottom: 20,
+  },
+  backBtn: {
+    alignSelf: "flex-start",
+    padding: 4,
+    marginBottom: 4,
   },
   iconWrap: {
     width: 72,

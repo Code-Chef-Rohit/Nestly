@@ -23,6 +23,7 @@ import PostCard from "../components/PostCard";
 import { FEED_CATEGORIES } from "../constants/categories";
 import { supabase, isSupabaseConfigured } from "../config/supabase";
 import { useAuth } from "../context/AuthContext";
+import { showAlert } from "../utils/platformAlert";
 import {
   PUBLIC_COMMUNITY,
   STARTER_COMMENTS,
@@ -40,8 +41,22 @@ export default function CommunityFeedScreen({ navigation }) {
 
   // Comments / Replies Modal State
   const [activePost, setActivePost] = useState(null);
-  const [commentsMap, setCommentsMap] = useState(STARTER_COMMENTS);
   const [replyText, setReplyText] = useState("");
+
+  // Persisted comments map query
+  const { data: commentsMap = STARTER_COMMENTS } = useQuery({
+    queryKey: ["community_comments"],
+    queryFn: async () => {
+      try {
+        const rawComments = await AsyncStorage.getItem(STORAGE_KEYS.LOCAL_COMMENTS);
+        if (rawComments) {
+          return { ...STARTER_COMMENTS, ...JSON.parse(rawComments) };
+        }
+      } catch (e) {}
+      return { ...STARTER_COMMENTS };
+    },
+    staleTime: Infinity,
+  });
 
   // Cached Query using TanStack React Query
   const {
@@ -54,11 +69,13 @@ export default function CommunityFeedScreen({ navigation }) {
     queryFn: async () => {
       let localPosts = [];
       let localComments = { ...STARTER_COMMENTS };
+      let localLikes = {};
 
       try {
-        const [rawPosts, rawComments] = await Promise.all([
+        const [rawPosts, rawComments, rawLikes] = await Promise.all([
           AsyncStorage.getItem(STORAGE_KEYS.LOCAL_POSTS),
           AsyncStorage.getItem(STORAGE_KEYS.LOCAL_COMMENTS),
+          AsyncStorage.getItem(STORAGE_KEYS.LOCAL_LIKES),
         ]);
         if (rawPosts) {
           const parsed = JSON.parse(rawPosts);
@@ -67,13 +84,14 @@ export default function CommunityFeedScreen({ navigation }) {
           );
         }
         if (rawComments) {
-          const parsedComments = JSON.parse(rawComments);
-          localComments = { ...STARTER_COMMENTS, ...parsedComments };
+          localComments = { ...STARTER_COMMENTS, ...JSON.parse(rawComments) };
+        }
+        if (rawLikes) {
+          localLikes = JSON.parse(rawLikes);
         }
       } catch (e) {
         // ignore storage read error
       }
-      setCommentsMap(localComments);
 
       let remotePosts = [];
       if (isSupabaseConfigured && isUuid(activeCommunity.id)) {
@@ -125,23 +143,46 @@ export default function CommunityFeedScreen({ navigation }) {
           seen.add(p.id);
           return true;
         })
-        .map((p) => ({
-          ...p,
-          comments:
-            localComments[p.id] !== undefined ? localComments[p.id].length : p.comments || 0,
-        }));
+        .map((p) => {
+          const isLiked = localLikes[p.id] !== undefined ? Boolean(localLikes[p.id]) : Boolean(p.liked);
+          const baseLikes = Number(p.likes) || 0;
+          const adjustedLikes =
+            localLikes[p.id] === true && !p.liked
+              ? baseLikes + 1
+              : localLikes[p.id] === false && p.liked
+              ? Math.max(0, baseLikes - 1)
+              : baseLikes;
+          return {
+            ...p,
+            liked: isLiked,
+            likes: adjustedLikes,
+            comments:
+              localComments[p.id] !== undefined ? localComments[p.id].length : p.comments || 0,
+          };
+        });
     },
     staleTime: 1000 * 60 * 3,
   });
 
-  function handleLike(postId) {
+  async function handleLike(postId) {
+    let nextLikedState = true;
     queryClient.setQueryData(["community_posts", activeCommunity.id], (old = []) =>
-      old.map((p) =>
-        p.id === postId
-          ? { ...p, liked: !p.liked, likes: p.liked ? Math.max(0, p.likes - 1) : p.likes + 1 }
-          : p
-      )
+      old.map((p) => {
+        if (p.id !== postId) return p;
+        nextLikedState = !p.liked;
+        return {
+          ...p,
+          liked: nextLikedState,
+          likes: p.liked ? Math.max(0, p.likes - 1) : p.likes + 1,
+        };
+      })
     );
+    try {
+      const rawLikes = await AsyncStorage.getItem(STORAGE_KEYS.LOCAL_LIKES);
+      const likesMap = rawLikes ? JSON.parse(rawLikes) : {};
+      likesMap[postId] = nextLikedState;
+      await AsyncStorage.setItem(STORAGE_KEYS.LOCAL_LIKES, JSON.stringify(likesMap));
+    } catch (e) {}
   }
 
   async function handleSharePost(post) {
@@ -156,9 +197,7 @@ export default function CommunityFeedScreen({ navigation }) {
         if (e.name === "AbortError") return;
       }
       await Clipboard.setStringAsync(text);
-      if (typeof window !== "undefined") {
-        window.alert("Post copied to clipboard!");
-      }
+      showAlert("Copied", "Post copied to clipboard!");
       return;
     }
 
@@ -166,7 +205,7 @@ export default function CommunityFeedScreen({ navigation }) {
       await Share.share({ message: text });
     } catch (e) {
       await Clipboard.setStringAsync(text);
-      Alert.alert("Copied", "Post text copied to your clipboard.");
+      showAlert("Copied", "Post text copied to your clipboard.");
     }
   }
 
@@ -182,7 +221,7 @@ export default function CommunityFeedScreen({ navigation }) {
     const existingReplies = commentsMap[activePost.id] || [];
     const updatedForPost = [...existingReplies, newReply];
     const nextMap = { ...commentsMap, [activePost.id]: updatedForPost };
-    setCommentsMap(nextMap);
+    queryClient.setQueryData(["community_comments"], nextMap);
     setReplyText("");
 
     try {

@@ -12,11 +12,13 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import colors, { shadows, radii } from "../theme/colors";
 import { useAuth } from "../context/AuthContext";
 import { supabase, isSupabaseConfigured } from "../config/supabase";
 import { shareCommunityInvite } from "../utils/shareInvite";
-import { isUuid } from "../constants/publicDefaults";
+import { showAlert } from "../utils/platformAlert";
+import { PUBLIC_COMMUNITY, STORAGE_KEYS, isUuid } from "../constants/publicDefaults";
 
 export default function JoinCommunityScreen({ route, navigation }) {
   const { joinCommunity, user } = useAuth();
@@ -61,7 +63,19 @@ export default function JoinCommunityScreen({ route, navigation }) {
 
   async function fetchCommunities(search = "") {
     setLoading(true);
+    let localComms = [];
     try {
+      const raw = await AsyncStorage.getItem(STORAGE_KEYS.LOCAL_COMMUNITIES);
+      if (raw) localComms = JSON.parse(raw);
+    } catch (e) {}
+
+    const baseList = [
+      PUBLIC_COMMUNITY,
+      ...localComms.filter((c) => c.id !== PUBLIC_COMMUNITY.id),
+    ];
+
+    try {
+      let remoteList = [];
       if (isSupabaseConfigured) {
         let req = supabase.from("communities").select("*").order("name");
         if (search.trim()) {
@@ -70,19 +84,32 @@ export default function JoinCommunityScreen({ route, navigation }) {
           );
         }
         const { data, error } = await req;
-        if (error) throw error;
-        setCommunities(data || []);
-        if (data && data.length > 0) {
-          setSelected(data[0].id);
-        } else {
-          setSelected(null);
+        if (!error && Array.isArray(data)) {
+          remoteList = data;
         }
-      } else {
-        setCommunities([]);
       }
+      const merged = [...baseList];
+      const seenIds = new Set(merged.map((c) => c.id));
+      for (const item of remoteList) {
+        if (!seenIds.has(item.id)) {
+          merged.push(item);
+          seenIds.add(item.id);
+        }
+      }
+      const qLower = search.trim().toLowerCase();
+      const filtered = qLower
+        ? merged.filter(
+            (c) =>
+              c.name?.toLowerCase().includes(qLower) ||
+              c.address?.toLowerCase().includes(qLower)
+          )
+        : merged;
+      setCommunities(filtered);
+      setSelected(filtered.length > 0 ? filtered[0].id : null);
     } catch (err) {
       console.warn("Error fetching communities:", err.message);
-      setCommunities([]);
+      setCommunities(baseList);
+      setSelected(baseList[0]?.id || null);
     } finally {
       setLoading(false);
     }
@@ -90,7 +117,7 @@ export default function JoinCommunityScreen({ route, navigation }) {
 
   async function handleJoin() {
     if (!selected) {
-      Alert.alert(
+      showAlert(
         "Select a Community",
         "Please tap a community to select it, or create a new one for your area."
       );
@@ -124,7 +151,7 @@ export default function JoinCommunityScreen({ route, navigation }) {
 
   async function handleCreateCommunity() {
     if (!newCommunityName.trim()) {
-      Alert.alert("Name Required", "Please enter a name for the community.");
+      showAlert("Name Required", "Please enter a name for the community.");
       return;
     }
     setCreating(true);
@@ -134,6 +161,7 @@ export default function JoinCommunityScreen({ route, navigation }) {
         name: newCommunityName.trim(),
         address: newCommunityAddress.trim() || newCommunityName.trim(),
       };
+      let savedRemotely = false;
 
       if (isSupabaseConfigured && isUuid(user?.id)) {
         const { data, error } = await supabase
@@ -148,6 +176,7 @@ export default function JoinCommunityScreen({ route, navigation }) {
 
         if (!error && data) {
           created = data;
+          savedRemotely = true;
           await supabase.from("community_members").upsert({
             community_id: data.id,
             user_id: user.id,
@@ -157,10 +186,21 @@ export default function JoinCommunityScreen({ route, navigation }) {
         }
       }
 
+      if (!savedRemotely) {
+        try {
+          const raw = await AsyncStorage.getItem(STORAGE_KEYS.LOCAL_COMMUNITIES);
+          const existing = raw ? JSON.parse(raw) : [];
+          await AsyncStorage.setItem(
+            STORAGE_KEYS.LOCAL_COMMUNITIES,
+            JSON.stringify([created, ...existing])
+          );
+        } catch (storageErr) {}
+      }
+
       setCreateModalVisible(false);
       await joinCommunity(created);
 
-      Alert.alert(
+      showAlert(
         "Community Created! 🎉",
         `"${created.name}" is now live on Nestly. Would you like to share the invite link with your neighbours?`,
         [
@@ -172,7 +212,7 @@ export default function JoinCommunityScreen({ route, navigation }) {
         ]
       );
     } catch (err) {
-      Alert.alert("Error", err.message || "Failed to create community.");
+      showAlert("Error", err.message || "Failed to create community.");
     } finally {
       setCreating(false);
     }

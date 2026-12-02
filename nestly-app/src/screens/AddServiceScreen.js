@@ -18,6 +18,7 @@ import colors, { shadows, radii } from "../theme/colors";
 import { SERVICE_CATEGORIES } from "../constants/categories";
 import { supabase, isSupabaseConfigured } from "../config/supabase";
 import { useAuth } from "../context/AuthContext";
+import { showAlert } from "../utils/platformAlert";
 import {
   PUBLIC_COMMUNITY,
   PUBLIC_GUEST_USER,
@@ -74,7 +75,7 @@ export default function AddServiceScreen({ navigation }) {
         newErrors.general ||
         "Please fill in all required details.";
       setGeneralError(topError);
-      Alert.alert("Incomplete Details", topError);
+      showAlert("Incomplete Details", topError);
       return;
     }
 
@@ -162,7 +163,7 @@ export default function AddServiceScreen({ navigation }) {
         );
       }
     } catch (err) {
-      Alert.alert("Listing Error", err.message || "Failed to save service listing.");
+      showAlert("Listing Error", err.message || "Failed to save service listing.");
     } finally {
       setProcessing(false);
     }

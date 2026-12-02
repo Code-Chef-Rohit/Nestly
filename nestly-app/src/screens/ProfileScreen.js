@@ -3,6 +3,7 @@ import { Alert, Image, Platform, ScrollView, StyleSheet, Text, TouchableOpacity,
 import { Ionicons } from "@expo/vector-icons";
 import colors, { shadows, radii } from "../theme/colors";
 import { useAuth } from "../context/AuthContext";
+import { showAlert } from "../utils/platformAlert";
 
 export default function ProfileScreen({ navigation }) {
   const { user, community, isGuest, signOut } = useAuth();
@@ -37,19 +38,19 @@ export default function ProfileScreen({ navigation }) {
       icon: "notifications-outline",
       label: "Notifications & Alerts",
       sub: "Maintenance and urgent community notices",
-      onPress: () => Alert.alert("Notifications", "You will receive real-time updates for your neighbourhood."),
+      onPress: () => showAlert("Notifications", "You will receive real-time updates for your neighbourhood."),
     },
     {
       icon: "shield-checkmark-outline",
       label: "Privacy & Resident Safety",
       sub: "Only verified neighbours see your area updates",
-      onPress: () => Alert.alert("Safety Verified", "Nestly keeps your phone number and private details secure."),
+      onPress: () => showAlert("Safety Verified", "Nestly keeps your phone number and private details secure."),
     },
     {
       icon: "help-circle-outline",
       label: "Help & Senior Support",
       sub: "Contact community support and get assistance",
-      onPress: () => Alert.alert("Support Desk", "Need help? Call our resident helpdesk or message your society admin."),
+      onPress: () => showAlert("Support Desk", "Need help? Call our resident helpdesk or message your society admin."),
     },
   ];
 

@@ -20,6 +20,7 @@ import { useAuth } from "../context/AuthContext";
 import QuickActionButton from "../components/QuickActionButton";
 import { supabase, isSupabaseConfigured } from "../config/supabase";
 import { shareCommunityInvite } from "../utils/shareInvite";
+import { showAlert } from "../utils/platformAlert";
 import {
   PUBLIC_COMMUNITY,
   STARTER_ISSUES,
@@ -63,9 +64,21 @@ export default function HomeScreen({ navigation }) {
           AsyncStorage.getItem(STORAGE_KEYS.LOCAL_ISSUES),
           AsyncStorage.getItem(STORAGE_KEYS.LOCAL_SERVICES),
         ]);
-        if (pRaw) localPosts = JSON.parse(pRaw);
-        if (iRaw) localIssues = JSON.parse(iRaw);
-        if (sRaw) localServices = JSON.parse(sRaw);
+        if (pRaw) {
+          localPosts = JSON.parse(pRaw).filter(
+            (p) => !p.community_id || p.community_id === activeCommunity.id
+          );
+        }
+        if (iRaw) {
+          localIssues = JSON.parse(iRaw).filter(
+            (i) => !i.community_id || i.community_id === activeCommunity.id
+          );
+        }
+        if (sRaw) {
+          localServices = JSON.parse(sRaw).filter(
+            (s) => !s.community_id || s.community_id === activeCommunity.id
+          );
+        }
       } catch (e) {}
 
       let remotePostsCount = 0;
@@ -137,7 +150,7 @@ export default function HomeScreen({ navigation }) {
         }
       })
       .catch(() => {
-        Alert.alert("Emergency Contact", `Call ${label} at: ${num}`);
+        showAlert("Emergency Contact", `Call ${label} at: ${num}`);
       });
   };
 
@@ -318,7 +331,7 @@ export default function HomeScreen({ navigation }) {
 
           <TouchableOpacity
             style={styles.statCard}
-            onPress={() => navigation.navigate("ReportIssue")}
+            onPress={() => navigation.navigate("Services", { initialTab: "issues" })}
             activeOpacity={0.7}
           >
             <View style={[styles.statIconWrap, { backgroundColor: colors.warningLight }]}>

@@ -108,7 +108,7 @@ export default function ServicesScreen({ navigation, route }) {
     isRefetching: issuesRefetching,
     refetch: refetchIssues,
   } = useQuery({
-    queryKey: ["user_issues", user?.id || "public"],
+    queryKey: ["user_issues", activeCommunity.id, user?.id || "public"],
     queryFn: async () => {
       let localIssues = [];
       try {
