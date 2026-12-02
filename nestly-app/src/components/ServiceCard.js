@@ -11,12 +11,10 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import colors, { shadows, radii } from "../theme/colors";
-import { calculateCommission, launchUpiApp, PAYMENT_CONFIG } from "../utils/payment";
 
 export default function ServiceCard({ service }) {
   const phoneNumber = service.phone || service.location || "9876543210";
   const price = Number(service.starting_price || service.startingPrice) || 299;
-  const split = calculateCommission(price, PAYMENT_CONFIG.commissionPercent);
 
   const [bookingModalVisible, setBookingModalVisible] = useState(false);
   const [flatNumber, setFlatNumber] = useState("");
@@ -47,8 +45,7 @@ export default function ServiceCard({ service }) {
       Alert.alert(
         "Booking Confirmed! 🛠️",
         `Your request for ${service.name} (${service.category}) has been submitted.\n\n` +
-        `• Base Price: ₹${split.basePrice}\n` +
-        `• 10% Platform Protection: ₹${split.commissionAmount}\n` +
+        `• Estimated Visit Charge: ₹${price}\n` +
         `• Provider: ${service.name} (${phoneNumber})\n\n` +
         `The provider has been notified and will call you shortly.`,
         [
@@ -96,7 +93,7 @@ export default function ServiceCard({ service }) {
         <View style={styles.metaItem}>
           <Ionicons name="shield-checkmark-outline" size={15} color={colors.primary} />
           <Text style={[styles.metaText, { color: colors.primary, fontWeight: "600" }]}>
-            10% Platform Guarantee
+            Verified Neighbour Pro
           </Text>
         </View>
       </View>
@@ -149,34 +146,15 @@ export default function ServiceCard({ service }) {
 
             <Text style={styles.modalCategory}>Category: {service.category}</Text>
 
-            {/* Price & 10% Commission Split Box */}
+            {/* Estimated Charge Box */}
             <View style={styles.splitBox}>
               <View style={styles.splitRow}>
-                <Text style={styles.splitLabel}>Estimated Service Charge:</Text>
-                <Text style={styles.splitValue}>₹{split.basePrice}</Text>
-              </View>
-
-              <View style={styles.splitRow}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                  <Ionicons name="shield-checkmark" size={14} color={colors.primary} />
-                  <Text style={[styles.splitLabel, { color: colors.primaryDark, fontWeight: "700" }]}>
-                    Nestly 10% Platform Protection:
-                  </Text>
-                </View>
-                <Text style={[styles.splitValue, { color: colors.primaryDark, fontWeight: "800" }]}>
-                  ₹{split.commissionAmount}
-                </Text>
-              </View>
-
-              <View style={styles.splitDivider} />
-
-              <View style={styles.splitRow}>
-                <Text style={styles.splitTotalLabel}>Total to Pay on Service:</Text>
-                <Text style={styles.splitTotalValue}>₹{split.basePrice}</Text>
+                <Text style={styles.splitTotalLabel}>Estimated Service Charge:</Text>
+                <Text style={styles.splitTotalValue}>₹{price}</Text>
               </View>
 
               <Text style={styles.splitNote}>
-                Pay directly to your provider after service completion. Includes Nestly 10% community protection guarantee.
+                Discuss and settle charges directly with your service provider after completion.
               </Text>
             </View>
 
