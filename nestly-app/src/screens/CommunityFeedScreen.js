@@ -24,6 +24,7 @@ import { FEED_CATEGORIES } from "../constants/categories";
 import { supabase, isSupabaseConfigured } from "../config/supabase";
 import { useAuth } from "../context/AuthContext";
 import { showAlert } from "../utils/platformAlert";
+import { notifyModerationAlert } from "../services/emailClient";
 import {
   PUBLIC_COMMUNITY,
   PUBLIC_GUEST_USER,
@@ -343,6 +344,22 @@ export default function CommunityFeedScreen({ navigation }) {
 
       // Immediately hide reported post from the feed cache
       const reportedId = reportingPost.id;
+      const trimmedDetails = reportDetails.trim();
+      const moderatorRecipient =
+        activeCommunity?.moderatorEmail ||
+        activeCommunity?.adminEmail ||
+        (user?.email && !user?.isGuest ? user.email : null);
+      if (moderatorRecipient) {
+        void notifyModerationAlert({
+          to: moderatorRecipient,
+          postId: reportedId,
+          communityName: activeCommunity.name,
+          reason: reportReason,
+          details: trimmedDetails,
+          reportCount: result.reportCount,
+          autoHidden: result.autoHidden,
+        }).catch(() => {});
+      }
       queryClient.setQueryData(["community_posts", activeCommunity.id], (old = []) =>
         (Array.isArray(old) ? old : []).filter((p) => p.id !== reportedId)
       );

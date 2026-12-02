@@ -12,11 +12,14 @@ The React Native (Expo) frontend for **Nestly**, connecting neighbours, local ci
 # 1. Install dependencies
 npm install
 
-# 2. Run the OwnPay backend server (in a separate terminal)
-node server/ownpay-server.js
+# 2. Run the backend SMTP email server (in a separate terminal, from ../server)
+cd ../server && npm install && npm start
 
-# 3. Start Expo development server
+# 3. Start Expo development server (from nestly-app)
 npx expo start
+
+# 4. Run automated tests
+npm test
 ```
 
 ---
@@ -31,30 +34,26 @@ npx expo start
 6. **CreatePostScreen**: Post creation with category tags.
 7. **ReportIssueScreen**: Maintenance and issue reporting with priority selectors (Normal, Important, Urgent SOS).
 8. **ServicesScreen**: Real-time directory of verified local services (plumbing, electrical, cleaning, senior care).
-9. **AddServiceScreen**: Provider registration with 10-digit phone validation, ₹99 verification deposit, and OwnPay UPI checkout.
+9. **AddServiceScreen**: Provider registration with 10-digit phone validation and direct listing publication.
 10. **ProfileScreen**: Resident account management, community switcher, and live backend connection status.
 
 ---
 
 ## 🔒 Environment Configuration
 
-Create a `.env` file in this directory:
+Create a `.env` file in this directory (see `.env.example`):
 
 ```env
 EXPO_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
 EXPO_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
-EXPO_PUBLIC_ADMIN_UPI_ID=your_upi@bank
-EXPO_PUBLIC_ADMIN_PAYEE_NAME=Nestly Platform
-EXPO_PUBLIC_SERVICE_LISTING_FEE=99
-EXPO_PUBLIC_COMMISSION_PERCENT=10
-EXPO_PUBLIC_OWNPAY_ENDPOINT=http://localhost:4000
-EXPO_PUBLIC_OWNPAY_API_KEY=nestly_ownpay_live_secret_key
+EXPO_PUBLIC_GOOGLE_MAPS_API_KEY=your-google-maps-key
+EXPO_PUBLIC_EMAIL_ENDPOINT=http://localhost:4001
 ```
 
 ---
 
 ## 🛡️ Architecture & Verification
 
-- **Direct UPI Protocol**: Interacts natively with installed UPI apps (`upi://pay`) or OwnPay hosted gateway.
+- **Optional Transactional Email Client (`src/services/emailClient.js`)**: Best-effort, timeout-bounded client that forwards issue reports, service bookings, community invites, and moderation alerts to the backend `server/` SMTP service when `EXPO_PUBLIC_EMAIL_ENDPOINT` is configured (guest/offline flows remain non-blocking when unset).
 - **Cache Invalidation**: TanStack Query automatically refetches and syncs changes across active tabs.
 - **Senior Accessibility**: Standard 48px+ touch targets, high-contrast text, and simple navigation flows.

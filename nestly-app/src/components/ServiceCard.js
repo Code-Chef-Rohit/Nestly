@@ -13,8 +13,11 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import colors, { shadows, radii } from "../theme/colors";
 import { showAlert } from "../utils/platformAlert";
+import { useAuth } from "../context/AuthContext";
+import { notifyServiceBooking } from "../services/emailClient";
 
 export default function ServiceCard({ service }) {
+  const { user } = useAuth();
   const phoneNumber = service.phone || service.location || "9876543210";
   const price = Number(service.starting_price || service.startingPrice) || 299;
 
@@ -54,17 +57,36 @@ export default function ServiceCard({ service }) {
     }
     setBookingError("");
     setConfirmed(true);
+    const savedFlat = flatNumber.trim();
+    const savedTimeSlot = timeSlot;
+    const savedNote = bookingNote.trim();
+    const recipient =
+      service.providerEmail ||
+      service.email ||
+      (user?.email && !user?.isGuest ? user.email : null);
+    if (recipient) {
+      void notifyServiceBooking({
+        to: recipient,
+        replyTo: user?.email && !user?.isGuest ? user.email : undefined,
+        serviceName: service.name,
+        category: service.category,
+        flatNumber: savedFlat,
+        timeSlot: savedTimeSlot,
+        bookingNote: savedNote,
+        providerPhone: phoneNumber,
+        residentName: user?.name || "Neighbour",
+      }).catch(() => {});
+    }
     timerRef.current = setTimeout(() => {
       setBookingModalVisible(false);
       setConfirmed(false);
-      const savedFlat = flatNumber.trim();
       setFlatNumber("");
       setBookingNote("");
 
       const summary =
         `Your request for ${service.name} (${service.category}) has been submitted.\n\n` +
         `• Location: ${savedFlat}\n` +
-        `• Preferred Time: ${timeSlot}\n` +
+        `• Preferred Time: ${savedTimeSlot}\n` +
         `• Estimated Visit Charge: ₹${price}\n` +
         `• Provider: ${service.name} (${phoneNumber})\n\n` +
         `The provider has been notified and will call you shortly.`;

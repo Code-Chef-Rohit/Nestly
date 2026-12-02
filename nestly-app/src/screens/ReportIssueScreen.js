@@ -18,6 +18,7 @@ import { supabase, isSupabaseConfigured } from "../config/supabase";
 import { useAuth } from "../context/AuthContext";
 import { useQueryClient } from "@tanstack/react-query";
 import { showAlert } from "../utils/platformAlert";
+import { notifyIssueReported } from "../services/emailClient";
 import {
   PUBLIC_COMMUNITY,
   STORAGE_KEYS,
@@ -91,6 +92,22 @@ export default function ReportIssueScreen({ navigation }) {
         );
       } catch (storageErr) {
         console.warn("Local issue storage notice:", storageErr.message);
+      }
+
+      const recipient =
+        activeCommunity?.adminEmail ||
+        (user?.email && !user?.isGuest ? user.email : null);
+      if (recipient) {
+        void notifyIssueReported({
+          to: recipient,
+          replyTo: user?.email && !user?.isGuest ? user.email : undefined,
+          issueId,
+          communityName: activeCommunity.name,
+          category,
+          priority,
+          description: description.trim(),
+          reporterName: user?.name || "Neighbour",
+        }).catch(() => {});
       }
 
       await queryClient.invalidateQueries({ queryKey: ["user_issues"] });
