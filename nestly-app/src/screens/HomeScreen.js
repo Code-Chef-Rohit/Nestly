@@ -23,12 +23,14 @@ import { shareCommunityInvite } from "../utils/shareInvite";
 import { showAlert } from "../utils/platformAlert";
 import {
   PUBLIC_COMMUNITY,
+  PUBLIC_GUEST_USER,
   STARTER_ISSUES,
   STARTER_POSTS,
   STARTER_SERVICES,
   STORAGE_KEYS,
   isUuid,
 } from "../constants/publicDefaults";
+import { isPostHidden } from "../utils/moderation";
 
 function greeting() {
   const h = new Date().getHours();
@@ -57,16 +59,24 @@ export default function HomeScreen({ navigation }) {
       let localPosts = [];
       let localIssues = [];
       let localServices = [];
+      let localReports = {};
+      const currentUserId = user?.id || PUBLIC_GUEST_USER.id;
 
       try {
-        const [pRaw, iRaw, sRaw] = await Promise.all([
+        const [pRaw, iRaw, sRaw, rRaw] = await Promise.all([
           AsyncStorage.getItem(STORAGE_KEYS.LOCAL_POSTS),
           AsyncStorage.getItem(STORAGE_KEYS.LOCAL_ISSUES),
           AsyncStorage.getItem(STORAGE_KEYS.LOCAL_SERVICES),
+          AsyncStorage.getItem(STORAGE_KEYS.POST_REPORTS),
         ]);
+        if (rRaw) {
+          localReports = JSON.parse(rRaw) || {};
+        }
         if (pRaw) {
           localPosts = JSON.parse(pRaw).filter(
-            (p) => !p.community_id || p.community_id === activeCommunity.id
+            (p) =>
+              (!p.community_id || p.community_id === activeCommunity.id) &&
+              !isPostHidden(p, localReports, currentUserId)
           );
         }
         if (iRaw) {
@@ -109,11 +119,19 @@ export default function HomeScreen({ navigation }) {
         }
       }
 
+      const visibleStarterPosts = STARTER_POSTS.filter(
+        (p) => !isPostHidden(p, localReports, currentUserId)
+      );
+      const visibleLatestRemote =
+        latestRemotePost && !isPostHidden(latestRemotePost, localReports, currentUserId)
+          ? latestRemotePost
+          : null;
+
       const postsCount =
         localPosts.length +
         remotePostsCount +
         (activeCommunity.isPublicDefault || (localPosts.length === 0 && remotePostsCount === 0)
-          ? STARTER_POSTS.length
+          ? visibleStarterPosts.length
           : 0);
       const issuesCount =
         localIssues.length +
@@ -128,7 +146,7 @@ export default function HomeScreen({ navigation }) {
           ? STARTER_SERVICES.length
           : 0);
 
-      const latestPost = localPosts[0] || latestRemotePost || STARTER_POSTS[0];
+      const latestPost = localPosts[0] || visibleLatestRemote || visibleStarterPosts[0] || null;
 
       return { postsCount, issuesCount, servicesCount, latestPost };
     },

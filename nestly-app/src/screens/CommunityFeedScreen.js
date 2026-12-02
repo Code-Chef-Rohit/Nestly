@@ -26,15 +26,24 @@ import { useAuth } from "../context/AuthContext";
 import { showAlert } from "../utils/platformAlert";
 import {
   PUBLIC_COMMUNITY,
+  PUBLIC_GUEST_USER,
   STARTER_COMMENTS,
   STARTER_POSTS,
   STORAGE_KEYS,
   isUuid,
 } from "../constants/publicDefaults";
+import {
+  AUTO_HIDE_THRESHOLD,
+  REPORT_REASONS,
+  applyPostReport,
+  isPostHidden,
+  validateReplyContent,
+} from "../utils/moderation";
 
 export default function CommunityFeedScreen({ navigation }) {
   const { community, user } = useAuth();
   const activeCommunity = community || PUBLIC_COMMUNITY;
+  const currentUserId = user?.id || PUBLIC_GUEST_USER.id;
   const [filter, setFilter] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
   const queryClient = useQueryClient();
@@ -42,6 +51,12 @@ export default function CommunityFeedScreen({ navigation }) {
   // Comments / Replies Modal State
   const [activePost, setActivePost] = useState(null);
   const [replyText, setReplyText] = useState("");
+
+  // Post Report Modal State
+  const [reportingPost, setReportingPost] = useState(null);
+  const [reportReason, setReportReason] = useState(REPORT_REASONS[0]);
+  const [reportDetails, setReportDetails] = useState("");
+  const [submittingReport, setSubmittingReport] = useState(false);
 
   // Persisted comments map query
   const { data: commentsMap = STARTER_COMMENTS } = useQuery({
@@ -70,12 +85,14 @@ export default function CommunityFeedScreen({ navigation }) {
       let localPosts = [];
       let localComments = { ...STARTER_COMMENTS };
       let localLikes = {};
+      let localReports = {};
 
       try {
-        const [rawPosts, rawComments, rawLikes] = await Promise.all([
+        const [rawPosts, rawComments, rawLikes, rawReports] = await Promise.all([
           AsyncStorage.getItem(STORAGE_KEYS.LOCAL_POSTS),
           AsyncStorage.getItem(STORAGE_KEYS.LOCAL_COMMENTS),
           AsyncStorage.getItem(STORAGE_KEYS.LOCAL_LIKES),
+          AsyncStorage.getItem(STORAGE_KEYS.POST_REPORTS),
         ]);
         if (rawPosts) {
           const parsed = JSON.parse(rawPosts);
@@ -88,6 +105,9 @@ export default function CommunityFeedScreen({ navigation }) {
         }
         if (rawLikes) {
           localLikes = JSON.parse(rawLikes);
+        }
+        if (rawReports) {
+          localReports = JSON.parse(rawReports) || {};
         }
       } catch (e) {
         // ignore storage read error
@@ -128,6 +148,8 @@ export default function CommunityFeedScreen({ navigation }) {
         likes: 0,
         comments: (localComments[p.id] || []).length,
         liked: false,
+        report_count: p.report_count || 0,
+        is_hidden: Boolean(p.is_hidden),
       }));
 
       const combined = [...localPosts, ...normalizedRemote];
@@ -141,7 +163,7 @@ export default function CommunityFeedScreen({ navigation }) {
         .filter((p) => {
           if (seen.has(p.id)) return false;
           seen.add(p.id);
-          return true;
+          return !isPostHidden(p, localReports, currentUserId);
         })
         .map((p) => {
           const isLiked = localLikes[p.id] !== undefined ? Boolean(localLikes[p.id]) : Boolean(p.liked);
@@ -210,15 +232,30 @@ export default function CommunityFeedScreen({ navigation }) {
   }
 
   async function handleAddReply() {
-    if (!replyText.trim() || !activePost) return;
+    if (!activePost) return;
+    const now = Date.now();
+    const existingReplies = commentsMap[activePost.id] || [];
+    const myRecentReplies = existingReplies.filter(
+      (r) => (r.userId || r.author) === (user?.id || user?.name || "Guest Neighbour")
+    );
+    const replyCheck = validateReplyContent(replyText, myRecentReplies, now);
+    if (!replyCheck.valid) {
+      if (replyCheck.reason !== "empty") {
+        showAlert("Reply Not Allowed", replyCheck.message);
+      }
+      return;
+    }
+
     const newReply = {
-      id: `reply_${Date.now()}`,
+      id: `reply_${now}`,
+      userId: currentUserId,
       author: user?.name || "Guest Neighbour",
       content: replyText.trim(),
+      normalizedContent: replyCheck.normalizedContent,
+      timestamp: now,
       time: "Just now",
     };
 
-    const existingReplies = commentsMap[activePost.id] || [];
     const updatedForPost = [...existingReplies, newReply];
     const nextMap = { ...commentsMap, [activePost.id]: updatedForPost };
     queryClient.setQueryData(["community_comments"], nextMap);
@@ -247,6 +284,84 @@ export default function CommunityFeedScreen({ navigation }) {
         p.id === activePost.id ? { ...p, comments: updatedForPost.length } : p
       )
     );
+  }
+
+  function handleOpenReport(post) {
+    setReportingPost(post);
+    setReportReason(REPORT_REASONS[0]);
+    setReportDetails("");
+  }
+
+  async function handleSubmitReport() {
+    if (!reportingPost || submittingReport) return;
+    setSubmittingReport(true);
+    try {
+      let existingReports = {};
+      try {
+        const raw = await AsyncStorage.getItem(STORAGE_KEYS.POST_REPORTS);
+        existingReports = raw ? JSON.parse(raw) || {} : {};
+      } catch (e) {}
+
+      const result = applyPostReport(
+        existingReports,
+        reportingPost.id,
+        currentUserId,
+        reportReason,
+        reportDetails
+      );
+
+      if (result.alreadyReported) {
+        setReportingPost(null);
+        showAlert("Already Reported", "You have already reported this post.");
+        return;
+      }
+
+      try {
+        await AsyncStorage.setItem(
+          STORAGE_KEYS.POST_REPORTS,
+          JSON.stringify(result.nextReportsMap)
+        );
+      } catch (e) {}
+
+      // Sync to Supabase if authenticated UUID user & post
+      if (isSupabaseConfigured && isUuid(user?.id) && isUuid(reportingPost.id)) {
+        try {
+          const { error } = await supabase.from("post_reports").insert({
+            post_id: reportingPost.id,
+            reporter_id: user.id,
+            reason: reportReason,
+            details: reportDetails.trim() || null,
+          });
+          if (error) {
+            console.warn("Supabase report sync notice:", error.message);
+          }
+        } catch (e) {}
+      }
+
+      // Immediately hide reported post from the feed cache
+      const reportedId = reportingPost.id;
+      queryClient.setQueryData(["community_posts", activeCommunity.id], (old = []) =>
+        (Array.isArray(old) ? old : []).filter((p) => p.id !== reportedId)
+      );
+      await queryClient.invalidateQueries({ queryKey: ["dashboard_stats"] });
+
+      setReportingPost(null);
+      setReportDetails("");
+
+      if (result.autoHidden) {
+        showAlert(
+          "Post Auto-Hidden",
+          `Thank you! This post reached ${AUTO_HIDE_THRESHOLD} community reports and has been automatically hidden from everyone's feed.`
+        );
+      } else {
+        showAlert(
+          "Report Submitted",
+          "Thank you for keeping Nestly safe. This post has been hidden from your feed."
+        );
+      }
+    } finally {
+      setSubmittingReport(false);
+    }
   }
 
   const filteredPosts = posts.filter((p) => {
@@ -354,6 +469,7 @@ export default function CommunityFeedScreen({ navigation }) {
                 onLike={handleLike}
                 onReply={(post) => setActivePost(post)}
                 onShare={handleSharePost}
+                onReport={handleOpenReport}
               />
             )}
             ListEmptyComponent={
@@ -445,6 +561,85 @@ export default function CommunityFeedScreen({ navigation }) {
                 <Ionicons name="send" size={18} color="#fff" />
               </TouchableOpacity>
             </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* Report Post Modal */}
+      <Modal
+        visible={Boolean(reportingPost)}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setReportingPost(null)}
+      >
+        <KeyboardAvoidingView
+          style={styles.modalOverlay}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        >
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Report Unwanted Post</Text>
+              <TouchableOpacity
+                onPress={() => setReportingPost(null)}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <Ionicons name="close-circle" size={28} color={colors.textMuted} />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.modalPostPreview} numberOfLines={2}>
+              {reportingPost?.author}: "{reportingPost?.content}"
+            </Text>
+
+            <Text style={styles.reportSectionLabel}>Why are you reporting this post?</Text>
+            <View style={styles.reasonList}>
+              {REPORT_REASONS.map((reason) => {
+                const selected = reportReason === reason;
+                return (
+                  <TouchableOpacity
+                    key={reason}
+                    style={[styles.reasonOption, selected && styles.reasonOptionActive]}
+                    onPress={() => setReportReason(reason)}
+                    activeOpacity={0.7}
+                  >
+                    <Ionicons
+                      name={selected ? "radio-button-on" : "radio-button-off"}
+                      size={18}
+                      color={selected ? colors.danger : colors.textMuted}
+                    />
+                    <Text
+                      style={[
+                        styles.reasonOptionText,
+                        selected && styles.reasonOptionTextActive,
+                      ]}
+                    >
+                      {reason}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <TextInput
+              style={styles.reportDetailsInput}
+              placeholder="Optional note for community moderators..."
+              placeholderTextColor={colors.textMuted}
+              value={reportDetails}
+              onChangeText={setReportDetails}
+              maxLength={300}
+            />
+
+            <TouchableOpacity
+              style={[styles.submitReportBtn, submittingReport && { opacity: 0.7 }]}
+              onPress={handleSubmitReport}
+              disabled={submittingReport}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="flag" size={18} color="#fff" />
+              <Text style={styles.submitReportBtnText}>
+                {submittingReport ? "Submitting..." : "Report & Hide Post"}
+              </Text>
+            </TouchableOpacity>
           </View>
         </KeyboardAvoidingView>
       </Modal>
@@ -701,5 +896,65 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     ...shadows.button,
+  },
+  reportSectionLabel: {
+    fontSize: 14,
+    fontWeight: "800",
+    color: colors.text,
+    marginBottom: 8,
+  },
+  reasonList: {
+    gap: 8,
+    marginBottom: 12,
+  },
+  reasonOption: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    backgroundColor: colors.background,
+  },
+  reasonOptionActive: {
+    borderColor: colors.danger,
+    backgroundColor: colors.dangerLight,
+  },
+  reasonOptionText: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: colors.textSecondary,
+  },
+  reasonOptionTextActive: {
+    color: colors.danger,
+    fontWeight: "800",
+  },
+  reportDetailsInput: {
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radii.md,
+    paddingHorizontal: 14,
+    height: 44,
+    fontSize: 14,
+    color: colors.text,
+    marginBottom: 14,
+  },
+  submitReportBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: colors.danger,
+    borderRadius: radii.pill,
+    height: 48,
+    ...shadows.button,
+  },
+  submitReportBtnText: {
+    color: "#fff",
+    fontWeight: "800",
+    fontSize: 15,
   },
 });

@@ -21,6 +21,8 @@ export const STORAGE_KEYS = {
   LOCAL_LIKES: "@nestly_local_likes",
   LOCAL_ISSUES: "@nestly_local_issues",
   LOCAL_COMMUNITIES: "@nestly_local_communities",
+  POST_REPORTS: "@nestly_post_reports",
+  MODERATION_RATE_LOG: "@nestly_moderation_rate_log",
 };
 
 const UUID_REGEX =

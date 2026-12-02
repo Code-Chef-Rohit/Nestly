@@ -3,7 +3,7 @@ import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import colors, { shadows, radii } from "../theme/colors";
 
-export default function PostCard({ post, onLike, onReply, onShare }) {
+export default function PostCard({ post, onLike, onReply, onShare, onReport }) {
   const authorInitial = (post.author?.[0] || "?").toUpperCase();
 
   return (
@@ -76,6 +76,19 @@ export default function PostCard({ post, onLike, onReply, onShare }) {
         >
           <Ionicons name="share-outline" size={19} color={colors.textMuted} />
         </TouchableOpacity>
+
+        {onReport && (
+          <TouchableOpacity
+            style={styles.actionBtn}
+            onPress={() => onReport(post)}
+            activeOpacity={0.7}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            accessibilityRole="button"
+            accessibilityLabel="Report post"
+          >
+            <Ionicons name="flag-outline" size={18} color={colors.textMuted} />
+          </TouchableOpacity>
+        )}
       </View>
     </View>
   );

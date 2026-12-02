@@ -20,9 +20,16 @@ import { useQueryClient } from "@tanstack/react-query";
 import { showAlert } from "../utils/platformAlert";
 import {
   PUBLIC_COMMUNITY,
+  PUBLIC_GUEST_USER,
   STORAGE_KEYS,
   isUuid,
 } from "../constants/publicDefaults";
+import {
+  BURST_WINDOW_MS,
+  DUPLICATE_WINDOW_MS,
+  checkRateLimit,
+  validatePostContent,
+} from "../utils/moderation";
 
 export default function CreatePostScreen({ navigation }) {
   const { community, user } = useAuth();
@@ -32,35 +39,105 @@ export default function CreatePostScreen({ navigation }) {
   const [posting, setPosting] = useState(false);
 
   async function handleSubmit() {
-    if (!content.trim()) {
-      showAlert("Content Required", "Please write a message before posting.");
+    const activeCommunity = community || PUBLIC_COMMUNITY;
+    const currentUserId = user?.id || PUBLIC_GUEST_USER.id;
+    const now = Date.now();
+
+    // Load recent rate/post history for this user & community
+    let rateLog = [];
+    let existingLocalPosts = [];
+    try {
+      const [rawRateLog, rawLocalPosts] = await Promise.all([
+        AsyncStorage.getItem(STORAGE_KEYS.MODERATION_RATE_LOG),
+        AsyncStorage.getItem(STORAGE_KEYS.LOCAL_POSTS),
+      ]);
+      rateLog = rawRateLog ? JSON.parse(rawRateLog) : [];
+      existingLocalPosts = rawLocalPosts ? JSON.parse(rawLocalPosts) : [];
+    } catch (e) {
+      // ignore storage read error
+    }
+
+    const userCommunityLogs = (Array.isArray(rateLog) ? rateLog : []).filter(
+      (entry) =>
+        entry &&
+        entry.userId === currentUserId &&
+        entry.communityId === activeCommunity.id
+    );
+
+    const rateCheck = checkRateLimit(
+      userCommunityLogs.map((entry) => entry.timestamp),
+      now
+    );
+    if (!rateCheck.allowed) {
+      showAlert("Please Slow Down", rateCheck.message);
       return;
     }
 
-    const activeCommunity = community || PUBLIC_COMMUNITY;
+    const contentCheck = validatePostContent(content, userCommunityLogs, now);
+    if (!contentCheck.valid) {
+      showAlert(
+        contentCheck.reason === "empty" ? "Content Required" : "Post Not Allowed",
+        contentCheck.message
+      );
+      return;
+    }
+
     setPosting(true);
     try {
+      // If authenticated UUID user + community, check Supabase first so DB rate limit is respected
+      if (isSupabaseConfigured && isUuid(user?.id) && isUuid(activeCommunity.id)) {
+        const { error } = await supabase.from("posts").insert({
+          community_id: activeCommunity.id,
+          user_id: user.id,
+          category,
+          content: content.trim(),
+        });
+        if (error) {
+          if (error.message?.toLowerCase().includes("rate limit")) {
+            showAlert("Please Slow Down", error.message);
+            return;
+          }
+          console.warn("Supabase post sync notice:", error.message);
+        }
+      }
+
       const localPost = {
-        id: `post_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        id: `post_${now}_${Math.random().toString(36).slice(2, 6)}`,
         community_id: activeCommunity.id,
+        user_id: currentUserId,
         author: user?.name || "Neighbour",
         category,
         content: content.trim(),
         time: "Just now",
-        created_at: new Date().toISOString(),
+        created_at: new Date(now).toISOString(),
         likes: 0,
         comments: 0,
         liked: false,
       };
 
-      // 1. Save locally so public/guest & offline posts appear immediately
+      // 1. Save locally & record moderation rate log
+      const maxWindow = Math.max(BURST_WINDOW_MS, DUPLICATE_WINDOW_MS);
+      const prunedLog = (Array.isArray(rateLog) ? rateLog : []).filter(
+        (entry) => entry && typeof entry.timestamp === "number" && now - entry.timestamp <= maxWindow
+      );
+      const nextRateLog = [
+        ...prunedLog,
+        {
+          userId: currentUserId,
+          communityId: activeCommunity.id,
+          timestamp: now,
+          normalizedContent: contentCheck.normalizedContent,
+        },
+      ];
+
       try {
-        const raw = await AsyncStorage.getItem(STORAGE_KEYS.LOCAL_POSTS);
-        const existing = raw ? JSON.parse(raw) : [];
-        await AsyncStorage.setItem(
-          STORAGE_KEYS.LOCAL_POSTS,
-          JSON.stringify([localPost, ...existing])
-        );
+        await Promise.all([
+          AsyncStorage.setItem(
+            STORAGE_KEYS.LOCAL_POSTS,
+            JSON.stringify([localPost, ...(Array.isArray(existingLocalPosts) ? existingLocalPosts : [])])
+          ),
+          AsyncStorage.setItem(STORAGE_KEYS.MODERATION_RATE_LOG, JSON.stringify(nextRateLog)),
+        ]);
       } catch (storageErr) {
         console.warn("Local post storage notice:", storageErr.message);
       }
@@ -70,19 +147,6 @@ export default function CreatePostScreen({ navigation }) {
         localPost,
         ...(Array.isArray(old) ? old : []),
       ]);
-
-      // 3. Background sync to Supabase for authenticated UUID users/communities
-      if (isSupabaseConfigured && isUuid(user?.id) && isUuid(activeCommunity.id)) {
-        const { error } = await supabase.from("posts").insert({
-          community_id: activeCommunity.id,
-          user_id: user.id,
-          category,
-          content: content.trim(),
-        });
-        if (error) {
-          console.warn("Supabase post sync notice:", error.message);
-        }
-      }
 
       await queryClient.invalidateQueries({ queryKey: ["community_posts"] });
       await queryClient.invalidateQueries({ queryKey: ["dashboard_stats"] });

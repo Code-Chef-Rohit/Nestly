@@ -52,7 +52,25 @@ create table if not exists public.posts (
   title text,
   content text not null,
   image text,
+  report_count int not null default 0,
+  is_hidden boolean not null default false,
   created_at timestamptz not null default now()
+);
+
+create table if not exists public.post_reports (
+  id uuid primary key default uuid_generate_v4(),
+  post_id uuid not null references public.posts (id) on delete cascade,
+  reporter_id uuid not null references public.users (id) on delete cascade,
+  reason text not null check (reason in (
+    'Spam or Advertising',
+    'Harassment or Abusive',
+    'Scam or Suspicious Link',
+    'Wrong Community / Off-topic',
+    'Other'
+  )),
+  details text,
+  created_at timestamptz not null default now(),
+  unique (post_id, reporter_id)
 );
 
 create table if not exists public.post_likes (
@@ -180,6 +198,7 @@ alter table public.users enable row level security;
 alter table public.communities enable row level security;
 alter table public.community_members enable row level security;
 alter table public.posts enable row level security;
+alter table public.post_reports enable row level security;
 alter table public.comments enable row level security;
 alter table public.issues enable row level security;
 alter table public.services enable row level security;
@@ -211,11 +230,16 @@ create policy "Users can update their memberships" on public.community_members
   for update using (auth.uid() = user_id);
 
 -- Posts, comments, issues, services, and announcements: publicly readable for V1;
--- writable by authenticated owners.
+-- writable by authenticated owners. Auto-hidden posts are excluded from public feeds.
 create policy "Public can view community posts" on public.posts
-  for select using (true);
+  for select using (is_hidden = false);
 create policy "Members can create posts" on public.posts
   for insert with check (auth.uid() = user_id);
+
+create policy "Users can view own post reports" on public.post_reports
+  for select using (auth.uid() = reporter_id);
+create policy "Authenticated users can report posts" on public.post_reports
+  for insert with check (auth.uid() = reporter_id);
 
 create policy "Public can view post comments" on public.comments
   for select using (true);
@@ -237,3 +261,83 @@ create policy "Public can view announcements" on public.announcements
 
 create policy "Users view own notifications" on public.notifications
   for select using (auth.uid() = user_id);
+
+-- ---------------------------------------------------------------------
+-- MODERATION TRIGGERS (Auto-Hide on 3+ Reports & Rate/Duplicate Limiting)
+-- ---------------------------------------------------------------------
+create or replace function public.handle_post_report()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  update public.posts
+  set
+    report_count = report_count + 1,
+    is_hidden = case when report_count + 1 >= 3 then true else is_hidden end
+  where id = new.post_id;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_post_report_auto_hide on public.post_reports;
+create trigger trg_post_report_auto_hide
+  after insert on public.post_reports
+  for each row execute function public.handle_post_report();
+
+create or replace function public.enforce_post_rate_limit()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  last_post_at timestamptz;
+  recent_count int;
+  normalized_new text;
+  has_duplicate boolean;
+begin
+  select max(created_at)
+  into last_post_at
+  from public.posts
+  where user_id = new.user_id
+    and community_id = new.community_id;
+
+  if last_post_at is not null and now() - last_post_at < interval '30 seconds' then
+    raise exception 'Rate limit exceeded: please wait 30 seconds before posting again.';
+  end if;
+
+  select count(*)
+  into recent_count
+  from public.posts
+  where user_id = new.user_id
+    and community_id = new.community_id
+    and created_at >= now() - interval '10 minutes';
+
+  if recent_count >= 5 then
+    raise exception 'Rate limit exceeded: maximum 5 posts per 10 minutes.';
+  end if;
+
+  normalized_new := lower(regexp_replace(trim(new.content), '\s+', ' ', 'g'));
+  select exists(
+    select 1
+    from public.posts
+    where user_id = new.user_id
+      and community_id = new.community_id
+      and created_at >= now() - interval '10 minutes'
+      and lower(regexp_replace(trim(content), '\s+', ' ', 'g')) = normalized_new
+  ) into has_duplicate;
+
+  if has_duplicate then
+    raise exception 'Rate limit exceeded: duplicate post detected within 10 minutes.';
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_posts_rate_limit on public.posts;
+create trigger trg_posts_rate_limit
+  before insert on public.posts
+  for each row execute function public.enforce_post_rate_limit();
