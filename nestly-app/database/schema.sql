@@ -298,6 +298,14 @@ declare
   normalized_new text;
   has_duplicate boolean;
 begin
+  if new.content is null or trim(new.content) = '' then
+    raise exception 'Post content cannot be empty.';
+  end if;
+
+  if char_length(trim(new.content)) > 2000 then
+    raise exception 'Post content exceeds 2000 characters.';
+  end if;
+
   select max(created_at)
   into last_post_at
   from public.posts

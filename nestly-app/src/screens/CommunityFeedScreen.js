@@ -236,7 +236,10 @@ export default function CommunityFeedScreen({ navigation }) {
     const now = Date.now();
     const existingReplies = commentsMap[activePost.id] || [];
     const myRecentReplies = existingReplies.filter(
-      (r) => (r.userId || r.author) === (user?.id || user?.name || "Guest Neighbour")
+      (r) =>
+        r &&
+        (r.userId === currentUserId ||
+          (!r.userId && r.author === (user?.name || PUBLIC_GUEST_USER.name)))
     );
     const replyCheck = validateReplyContent(replyText, myRecentReplies, now);
     if (!replyCheck.valid) {
@@ -570,7 +573,9 @@ export default function CommunityFeedScreen({ navigation }) {
         visible={Boolean(reportingPost)}
         transparent
         animationType="slide"
-        onRequestClose={() => setReportingPost(null)}
+        onRequestClose={() => {
+          if (!submittingReport) setReportingPost(null);
+        }}
       >
         <KeyboardAvoidingView
           style={styles.modalOverlay}
@@ -580,7 +585,10 @@ export default function CommunityFeedScreen({ navigation }) {
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Report Unwanted Post</Text>
               <TouchableOpacity
-                onPress={() => setReportingPost(null)}
+                onPress={() => {
+                  if (!submittingReport) setReportingPost(null);
+                }}
+                disabled={submittingReport}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               >
                 <Ionicons name="close-circle" size={28} color={colors.textMuted} />

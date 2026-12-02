@@ -84,6 +84,7 @@ export default function CreatePostScreen({ navigation }) {
 
     setPosting(true);
     try {
+      let syncedToSupabase = false;
       // If authenticated UUID user + community, check Supabase first so DB rate limit is respected
       if (isSupabaseConfigured && isUuid(user?.id) && isUuid(activeCommunity.id)) {
         const { error } = await supabase.from("posts").insert({
@@ -98,6 +99,8 @@ export default function CreatePostScreen({ navigation }) {
             return;
           }
           console.warn("Supabase post sync notice:", error.message);
+        } else {
+          syncedToSupabase = true;
         }
       }
 
@@ -115,7 +118,7 @@ export default function CreatePostScreen({ navigation }) {
         liked: false,
       };
 
-      // 1. Save locally & record moderation rate log
+      // 1. Record moderation rate log; only store local post if not already synced to Supabase
       const maxWindow = Math.max(BURST_WINDOW_MS, DUPLICATE_WINDOW_MS);
       const prunedLog = (Array.isArray(rateLog) ? rateLog : []).filter(
         (entry) => entry && typeof entry.timestamp === "number" && now - entry.timestamp <= maxWindow
@@ -131,22 +134,29 @@ export default function CreatePostScreen({ navigation }) {
       ];
 
       try {
-        await Promise.all([
-          AsyncStorage.setItem(
-            STORAGE_KEYS.LOCAL_POSTS,
-            JSON.stringify([localPost, ...(Array.isArray(existingLocalPosts) ? existingLocalPosts : [])])
-          ),
+        const writes = [
           AsyncStorage.setItem(STORAGE_KEYS.MODERATION_RATE_LOG, JSON.stringify(nextRateLog)),
-        ]);
+        ];
+        if (!syncedToSupabase) {
+          writes.push(
+            AsyncStorage.setItem(
+              STORAGE_KEYS.LOCAL_POSTS,
+              JSON.stringify([localPost, ...(Array.isArray(existingLocalPosts) ? existingLocalPosts : [])])
+            )
+          );
+        }
+        await Promise.all(writes);
       } catch (storageErr) {
         console.warn("Local post storage notice:", storageErr.message);
       }
 
-      // 2. Optimistic cache update
-      queryClient.setQueryData(["community_posts", activeCommunity.id], (old = []) => [
-        localPost,
-        ...(Array.isArray(old) ? old : []),
-      ]);
+      // 2. Optimistic cache update when stored locally
+      if (!syncedToSupabase) {
+        queryClient.setQueryData(["community_posts", activeCommunity.id], (old = []) => [
+          localPost,
+          ...(Array.isArray(old) ? old : []),
+        ]);
+      }
 
       await queryClient.invalidateQueries({ queryKey: ["community_posts"] });
       await queryClient.invalidateQueries({ queryKey: ["dashboard_stats"] });

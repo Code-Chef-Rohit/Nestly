@@ -17,8 +17,8 @@ export const REPORT_REASONS = [
   "Other",
 ];
 
-const URL_REGEX = /(?:https?:\/\/|www\.|bit\.ly\/|tinyurl\.com\/|t\.me\/)\S+/gi;
-const REPEATED_CHAR_REGEX = /(.)\1{9,}/;
+const URL_REGEX = /(?:https?:\/\/|www\.|bit\.ly\/|tinyurl\.com\/|t\.me\/)[^\s,;|]+/gi;
+const REPEATED_CHAR_REGEX = /(.)\1{9,}/u;
 const SPAM_PHRASE_PATTERNS = [
   /\bcrypto\s*giveaway\b/i,
   /\bearn\s+money\s+fast\b/i,

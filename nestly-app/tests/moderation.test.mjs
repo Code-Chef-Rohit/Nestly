@@ -183,4 +183,28 @@ test("post reporting prevents duplicate reports per user and auto-hides at thres
 
   // Server-flagged is_hidden post is always hidden
   assert.equal(isPostHidden({ id: "post-999", is_hidden: true }, {}, "user-4"), true);
+
+  // Server report_count >= AUTO_HIDE_THRESHOLD hides even with null reportsMap
+  assert.equal(isPostHidden({ id: "post-998", report_count: AUTO_HIDE_THRESHOLD }, null, "user-4"), true);
+  assert.equal(isPostHidden(null, {}, "user-4"), true);
+
+  // Missing postId or reporterId is a safe no-op
+  const noop = applyPostReport({}, null, "user-1", "Other");
+  assert.equal(noop.alreadyReported, false);
+  assert.equal(noop.reportCount, 0);
+});
+
+test("catches delimiter-separated URL floods and repeated Unicode emojis", () => {
+  const now = 1_700_000_000_000;
+
+  assert.equal(countUrls("https://www.example.com/path?a=1&b=2"), 1);
+  assert.equal(countUrls("https://a.com,https://b.com,https://c.com"), 3);
+  assert.equal(
+    validatePostContent("Check https://a.com;https://b.com;https://c.com", [], now).reason,
+    "too_many_links"
+  );
+  assert.equal(
+    validatePostContent("Hot deal 🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥", [], now).reason,
+    "repeated_chars"
+  );
 });

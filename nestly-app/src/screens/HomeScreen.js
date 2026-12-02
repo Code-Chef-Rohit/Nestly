@@ -94,24 +94,30 @@ export default function HomeScreen({ navigation }) {
       let remotePostsCount = 0;
       let remoteIssuesCount = 0;
       let remoteServicesCount = 0;
-      let latestRemotePost = null;
+      let visibleLatestRemote = null;
 
       if (isSupabaseConfigured && isUuid(activeCommunity.id)) {
         try {
-          const [pRes, iRes, sRes, latestRes] = await Promise.all([
-            supabase.from("posts").select("id", { count: "exact" }).eq("community_id", activeCommunity.id),
+          const [pRes, iRes, sRes] = await Promise.all([
+            supabase
+              .from("posts")
+              .select("id, content, category, created_at, report_count, is_hidden")
+              .eq("community_id", activeCommunity.id)
+              .order("created_at", { ascending: false }),
             supabase.from("issues").select("id", { count: "exact" }).eq("community_id", activeCommunity.id),
             supabase.from("services").select("id", { count: "exact" }).or(`community_id.eq.${activeCommunity.id},community_id.is.null`),
-            supabase.from("posts").select("id, content, category, created_at").eq("community_id", activeCommunity.id).order("created_at", { ascending: false }).limit(1),
           ]);
-          remotePostsCount = pRes.count || 0;
+          const visibleRemotePosts = (pRes.data || []).filter(
+            (p) => !isPostHidden(p, localReports, currentUserId)
+          );
+          remotePostsCount = visibleRemotePosts.length;
           remoteIssuesCount = iRes.count || 0;
           remoteServicesCount = sRes.count || 0;
-          if (latestRes.data?.[0]) {
-            latestRemotePost = {
-              ...latestRes.data[0],
+          if (visibleRemotePosts[0]) {
+            visibleLatestRemote = {
+              ...visibleRemotePosts[0],
               author: "Neighbour",
-              time: new Date(latestRes.data[0].created_at).toLocaleDateString(),
+              time: new Date(visibleRemotePosts[0].created_at).toLocaleDateString(),
             };
           }
         } catch (err) {
@@ -122,10 +128,6 @@ export default function HomeScreen({ navigation }) {
       const visibleStarterPosts = STARTER_POSTS.filter(
         (p) => !isPostHidden(p, localReports, currentUserId)
       );
-      const visibleLatestRemote =
-        latestRemotePost && !isPostHidden(latestRemotePost, localReports, currentUserId)
-          ? latestRemotePost
-          : null;
 
       const postsCount =
         localPosts.length +
