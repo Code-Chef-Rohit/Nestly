@@ -19,7 +19,12 @@ export default function QuickActionButton({ icon, label, onPress, color, bgColor
       <View style={[styles.iconCircle, { backgroundColor: containerBg }]}>
         <Ionicons name={icon} size={24} color={iconColor} />
       </View>
-      <Text style={styles.label} numberOfLines={2}>
+      <Text
+        style={styles.label}
+        numberOfLines={2}
+        adjustsFontSizeToFit
+        minimumFontScale={0.85}
+      >
         {label}
       </Text>
     </TouchableOpacity>
@@ -31,7 +36,7 @@ const styles = StyleSheet.create({
     width: "25%",
     alignItems: "center",
     marginBottom: 16,
-    paddingHorizontal: 3,
+    paddingHorizontal: 1,
   },
   iconCircle: {
     width: 54,
@@ -45,10 +50,11 @@ const styles = StyleSheet.create({
     ...shadows.card,
   },
   label: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: "800",
     color: colors.text,
     textAlign: "center",
-    lineHeight: 16,
+    lineHeight: 15,
+    letterSpacing: -0.2,
   },
 });

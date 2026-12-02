@@ -198,6 +198,8 @@ export default function ServiceCard({ service }) {
               <TouchableOpacity
                 onPress={() => setBookingModalVisible(false)}
                 hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                accessibilityRole="button"
+                accessibilityLabel="Close booking modal"
               >
                 <Ionicons name="close-circle" size={26} color={colors.textMuted} />
               </TouchableOpacity>

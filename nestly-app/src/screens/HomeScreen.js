@@ -728,7 +728,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     flexWrap: "wrap",
     backgroundColor: colors.surface,
-    paddingHorizontal: 12,
+    paddingHorizontal: 8,
     paddingTop: 20,
     paddingBottom: 4,
     borderRadius: radii.xl,

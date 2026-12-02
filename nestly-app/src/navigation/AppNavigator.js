@@ -1,6 +1,10 @@
 import React, { useCallback, useEffect, useRef } from "react";
 import { Platform } from "react-native";
-import { NavigationContainer, useNavigationContainerRef } from "@react-navigation/native";
+import {
+  NavigationContainer,
+  getStateFromPath as getStateFromPathDefault,
+  useNavigationContainerRef,
+} from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -132,13 +136,42 @@ function AuthStack() {
 }
 
 const linking = {
-  prefixes: ["nestly://", "https://nestly.app"],
+  prefixes: [
+    "nestly://",
+    "https://nestly.app",
+    ...(Platform.OS === "web" && typeof window !== "undefined" && window.location?.origin
+      ? [window.location.origin]
+      : []),
+  ],
   config: {
+    initialRouteName: "MainTabs",
     screens: {
+      MainTabs: {
+        screens: {
+          Home: "home",
+          Feed: "feed",
+          Services: "services",
+          Profile: "profile",
+        },
+      },
       JoinCommunity: "join",
       LocationSelection: "select-community",
       Auth: "auth",
+      CreatePost: "create-post",
+      ReportIssue: "report-issue",
+      AddService: "add-service",
     },
+  },
+  getStateFromPath(path, options) {
+    const [rawPathname, rawSearch = ""] = String(path || "").split("?");
+    const pathname = rawPathname.replace(/\/+$/, "") || "/";
+    if (pathname === "/" && rawSearch) {
+      const params = new URLSearchParams(rawSearch);
+      if (params.get("communityId")) {
+        return getStateFromPathDefault(`/join?${rawSearch}`, options);
+      }
+    }
+    return getStateFromPathDefault(path, options);
   },
 };
 
@@ -146,15 +179,27 @@ export default function AppNavigator() {
   const { isAuthenticated, hasCommunity, loading } = useAuth();
   const navigationRef = useNavigationContainerRef();
   const handledWebInviteRef = useRef(false);
+  const pendingWebInviteRef = useRef(
+    Platform.OS === "web" && typeof window !== "undefined"
+      ? new URLSearchParams(window.location.search).get("communityId")
+      : null
+  );
 
   const tryHandleWebInvite = useCallback(() => {
     if (loading || handledWebInviteRef.current) return;
     if (Platform.OS === "web" && typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
-      const inviteCommunityId = params.get("communityId");
+      const inviteCommunityId = params.get("communityId") || pendingWebInviteRef.current;
       if (inviteCommunityId && navigationRef.isReady()) {
         handledWebInviteRef.current = true;
-        navigationRef.navigate("JoinCommunity", { communityId: inviteCommunityId });
+        pendingWebInviteRef.current = null;
+        const currentRoute = navigationRef.getCurrentRoute();
+        if (
+          currentRoute?.name !== "JoinCommunity" ||
+          currentRoute?.params?.communityId !== inviteCommunityId
+        ) {
+          navigationRef.navigate("JoinCommunity", { communityId: inviteCommunityId });
+        }
       }
     }
   }, [loading, navigationRef]);

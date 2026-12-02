@@ -539,14 +539,22 @@ export default function CommunityFeedScreen({ navigation }) {
               <TouchableOpacity
                 onPress={() => setActivePost(null)}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                accessibilityRole="button"
+                accessibilityLabel="Close replies modal"
               >
                 <Ionicons name="close-circle" size={28} color={colors.textMuted} />
               </TouchableOpacity>
             </View>
 
-            <Text style={styles.modalPostPreview} numberOfLines={3}>
-              {activePost?.content}
-            </Text>
+            <View style={styles.modalPostPreview}>
+              <Text
+                style={styles.modalPostPreviewText}
+                numberOfLines={3}
+                ellipsizeMode="tail"
+              >
+                {activePost?.content}
+              </Text>
+            </View>
 
             <FlatList
               data={activeReplies}
@@ -581,6 +589,8 @@ export default function CommunityFeedScreen({ navigation }) {
                 style={styles.sendReplyBtn}
                 onPress={handleAddReply}
                 activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel="Send reply"
               >
                 <Ionicons name="send" size={18} color="#fff" />
               </TouchableOpacity>
@@ -613,14 +623,22 @@ export default function CommunityFeedScreen({ navigation }) {
                 }}
                 disabled={submittingReport}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                accessibilityRole="button"
+                accessibilityLabel="Close report modal"
               >
                 <Ionicons name="close-circle" size={28} color={colors.textMuted} />
               </TouchableOpacity>
             </View>
 
-            <Text style={styles.modalPostPreview} numberOfLines={2}>
-              {reportingPost?.author}: "{reportingPost?.content}"
-            </Text>
+            <View style={styles.modalPostPreview}>
+              <Text
+                style={styles.modalPostPreviewText}
+                numberOfLines={3}
+                ellipsizeMode="tail"
+              >
+                {reportingPost?.author}: "{reportingPost?.content}"
+              </Text>
+            </View>
 
             <Text style={styles.reportSectionLabel}>Why are you reporting this post?</Text>
             <View style={styles.reasonList}>
@@ -865,12 +883,15 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   modalPostPreview: {
-    fontSize: 13.5,
-    color: colors.textSecondary,
     backgroundColor: colors.background,
-    padding: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
     borderRadius: radii.md,
     marginBottom: 12,
+  },
+  modalPostPreviewText: {
+    fontSize: 13.5,
+    color: colors.textSecondary,
     lineHeight: 19,
   },
   replyItem: {
