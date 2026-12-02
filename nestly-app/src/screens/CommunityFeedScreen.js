@@ -14,6 +14,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Clipboard from "expo-clipboard";
@@ -42,6 +43,7 @@ import {
 } from "../utils/moderation";
 
 export default function CommunityFeedScreen({ navigation }) {
+  const insets = useSafeAreaInsets();
   const { community, user } = useAuth();
   const activeCommunity = community || PUBLIC_COMMUNITY;
   const currentUserId = user?.id || PUBLIC_GUEST_USER.id;
@@ -398,12 +400,12 @@ export default function CommunityFeedScreen({ navigation }) {
   const activeReplies = activePost ? commentsMap[activePost.id] || [] : [];
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingTop: Math.max(insets.top, 16) + 8 }]}>
       <View style={styles.contentWrap}>
         {/* Header */}
         <View style={styles.header}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.title}>Community Feed</Text>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.title} numberOfLines={1}>Community Feed</Text>
             <View style={styles.locationChip}>
               <Ionicons name="location-sharp" size={14} color={colors.primary} />
               <Text style={styles.subtitle} numberOfLines={1}>
@@ -529,9 +531,11 @@ export default function CommunityFeedScreen({ navigation }) {
           style={styles.modalOverlay}
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
-          <View style={styles.modalCard}>
+          <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom, 22) + 10 }]}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Replies to {activePost?.author}</Text>
+              <Text style={[styles.modalTitle, { flex: 1, minWidth: 0 }]} numberOfLines={1}>
+                Replies to {activePost?.author}
+              </Text>
               <TouchableOpacity
                 onPress={() => setActivePost(null)}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
@@ -598,9 +602,11 @@ export default function CommunityFeedScreen({ navigation }) {
           style={styles.modalOverlay}
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
-          <View style={styles.modalCard}>
+          <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom, 22) + 10 }]}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Report Unwanted Post</Text>
+              <Text style={[styles.modalTitle, { flex: 1, minWidth: 0 }]} numberOfLines={1}>
+                Report Unwanted Post
+              </Text>
               <TouchableOpacity
                 onPress={() => {
                   if (!submittingReport) setReportingPost(null);
@@ -676,7 +682,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
-    paddingTop: 54,
   },
   contentWrap: {
     flex: 1,
@@ -688,11 +693,12 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
     marginBottom: 14,
+    gap: 10,
   },
   title: {
-    fontSize: 24,
+    fontSize: 22,
     fontWeight: "900",
     color: colors.text,
     letterSpacing: -0.3,
@@ -704,18 +710,20 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   subtitle: {
-    fontSize: 14,
+    fontSize: 13.5,
     color: colors.textMuted,
     fontWeight: "600",
+    flexShrink: 1,
   },
   postBtn: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 5,
     backgroundColor: colors.primary,
     borderRadius: radii.pill,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
+    paddingHorizontal: 15,
+    paddingVertical: 9,
+    flexShrink: 0,
     ...shadows.button,
   },
   postBtnText: {
@@ -732,7 +740,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
     paddingHorizontal: 14,
     height: 46,
-    marginHorizontal: 20,
+    marginHorizontal: 16,
     marginBottom: 12,
     gap: 8,
     ...shadows.sm,
@@ -743,8 +751,8 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   filterBar: {
-    paddingHorizontal: 20,
-    gap: 10,
+    paddingHorizontal: 16,
+    gap: 8,
     alignItems: "center",
   },
   chip: {
@@ -771,9 +779,9 @@ const styles = StyleSheet.create({
     color: "#fff",
   },
   listContent: {
-    padding: 20,
+    padding: 16,
     paddingTop: 8,
-    paddingBottom: 40,
+    paddingBottom: 32,
   },
   center: {
     flex: 1,
@@ -839,8 +847,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
-    padding: 22,
-    paddingBottom: 34,
+    padding: 20,
+    maxHeight: "88%",
     maxWidth: 540,
     width: "100%",
     alignSelf: "center",

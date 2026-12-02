@@ -10,6 +10,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import colors, { shadows, radii } from "../theme/colors";
@@ -26,6 +27,7 @@ import {
 } from "../constants/publicDefaults";
 
 export default function ReportIssueScreen({ navigation }) {
+  const insets = useSafeAreaInsets();
   const { community, user } = useAuth();
   const queryClient = useQueryClient();
   const [category, setCategory] = useState(null);
@@ -138,7 +140,13 @@ export default function ReportIssueScreen({ navigation }) {
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          {
+            paddingTop: Math.max(insets.top, 16) + 8,
+            paddingBottom: Math.max(insets.bottom, 24) + 12,
+          },
+        ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
@@ -228,8 +236,11 @@ export default function ReportIssueScreen({ navigation }) {
                   onPress={() => setPriority(p.key)}
                   activeOpacity={0.7}
                 >
-                  <Ionicons name={p.icon} size={16} color={active ? "#fff" : p.color} />
-                  <Text style={[styles.priorityPillText, active && { color: "#fff" }]}>
+                  <Ionicons name={p.icon} size={15} color={active ? "#fff" : p.color} />
+                  <Text
+                    style={[styles.priorityPillText, active && { color: "#fff" }]}
+                    numberOfLines={1}
+                  >
                     {p.label}
                   </Text>
                 </TouchableOpacity>
@@ -279,9 +290,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   scrollContent: {
-    padding: 20,
-    paddingTop: 54,
-    paddingBottom: 40,
+    paddingHorizontal: 16,
   },
   contentWrap: {
     width: "100%",
@@ -373,7 +382,7 @@ const styles = StyleSheet.create({
   },
   priorityRow: {
     flexDirection: "row",
-    gap: 10,
+    gap: 8,
     marginBottom: 20,
   },
   priorityPill: {
@@ -381,9 +390,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 6,
+    gap: 4,
     paddingVertical: 11,
-    paddingHorizontal: 8,
+    paddingHorizontal: 6,
     borderRadius: radii.pill,
     backgroundColor: colors.surface,
     borderWidth: 1.5,
@@ -391,7 +400,7 @@ const styles = StyleSheet.create({
     ...shadows.sm,
   },
   priorityPillText: {
-    fontSize: 13.5,
+    fontSize: 12.5,
     fontWeight: "800",
     color: colors.text,
   },

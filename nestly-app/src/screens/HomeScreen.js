@@ -1,7 +1,6 @@
 import React, { useState } from "react";
 import {
   Alert,
-  Image,
   Linking,
   Modal,
   Platform,
@@ -12,12 +11,14 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useQuery } from "@tanstack/react-query";
 import colors, { shadows, radii } from "../theme/colors";
 import { useAuth } from "../context/AuthContext";
 import QuickActionButton from "../components/QuickActionButton";
+import BrandLogo from "../components/BrandLogo";
 import { supabase, isSupabaseConfigured } from "../config/supabase";
 import { shareCommunityInvite } from "../utils/shareInvite";
 import { showAlert } from "../utils/platformAlert";
@@ -40,6 +41,7 @@ function greeting() {
 }
 
 export default function HomeScreen({ navigation }) {
+  const insets = useSafeAreaInsets();
   const { user, community, isGuest } = useAuth();
   const activeCommunity = community || PUBLIC_COMMUNITY;
   const [showEmergencyModal, setShowEmergencyModal] = useState(false);
@@ -232,7 +234,10 @@ export default function HomeScreen({ navigation }) {
   return (
     <ScrollView
       style={styles.container}
-      contentContainerStyle={styles.scrollContent}
+      contentContainerStyle={[
+        styles.scrollContent,
+        { paddingTop: Math.max(insets.top, 16) + 8 },
+      ]}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -245,12 +250,8 @@ export default function HomeScreen({ navigation }) {
         {/* Header Row with Brand Logo */}
         <View style={styles.headerRow}>
           <View style={styles.brandContainer}>
-            <Image
-              source={require("../../assets/logo.png")}
-              style={styles.headerLogo}
-              resizeMode="cover"
-            />
-            <View style={{ flex: 1 }}>
+            <BrandLogo size="sm" />
+            <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={styles.greeting} numberOfLines={1}>
                 {greeting()}, {user?.name?.split(" ")[0] || "Neighbour"} 👋
               </Text>
@@ -259,11 +260,11 @@ export default function HomeScreen({ navigation }) {
                 onPress={() => navigation.navigate("LocationSelection")}
                 activeOpacity={0.7}
               >
-                <Ionicons name="location-sharp" size={15} color={colors.primary} />
+                <Ionicons name="location-sharp" size={14} color={colors.primary} />
                 <Text style={styles.locationText} numberOfLines={1}>
                   {community?.name || "Select Community"}
                 </Text>
-                <Ionicons name="chevron-forward" size={13} color={colors.textMuted} />
+                <Ionicons name="chevron-forward" size={12} color={colors.textMuted} />
               </TouchableOpacity>
             </View>
           </View>
@@ -275,7 +276,7 @@ export default function HomeScreen({ navigation }) {
               accessibilityRole="button"
               accessibilityLabel="Emergency SOS"
             >
-              <Ionicons name="call" size={18} color="#fff" />
+              <Ionicons name="call" size={15} color="#fff" />
               <Text style={styles.sosQuickText}>SOS</Text>
             </TouchableOpacity>
 
@@ -317,10 +318,10 @@ export default function HomeScreen({ navigation }) {
         {/* Invite Neighbours Banner */}
         {community && (
           <View style={styles.inviteCard}>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={styles.inviteTitle}>Invite Your Neighbours</Text>
-              <Text style={styles.inviteSubtitle}>
-                Tap to share a direct invite link with residents of {community.name}.
+              <Text style={styles.inviteSubtitle} numberOfLines={2}>
+                Share a direct invite link with residents of {community.name}.
               </Text>
             </View>
             <TouchableOpacity
@@ -328,7 +329,7 @@ export default function HomeScreen({ navigation }) {
               onPress={() => shareCommunityInvite(community, user?.name)}
               activeOpacity={0.8}
             >
-              <Ionicons name="share-social-outline" size={18} color="#fff" />
+              <Ionicons name="share-social-outline" size={17} color="#fff" />
               <Text style={styles.inviteBtnText}>Share</Text>
             </TouchableOpacity>
           </View>
@@ -343,10 +344,10 @@ export default function HomeScreen({ navigation }) {
             activeOpacity={0.7}
           >
             <View style={[styles.statIconWrap, { backgroundColor: colors.primaryLight }]}>
-              <Ionicons name="chatbubbles" size={22} color={colors.primary} />
+              <Ionicons name="chatbubbles" size={20} color={colors.primary} />
             </View>
             <Text style={styles.statCount}>{stats.postsCount}</Text>
-            <Text style={styles.statLabel}>Active Posts</Text>
+            <Text style={styles.statLabel} numberOfLines={1}>Posts</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -355,10 +356,10 @@ export default function HomeScreen({ navigation }) {
             activeOpacity={0.7}
           >
             <View style={[styles.statIconWrap, { backgroundColor: colors.warningLight }]}>
-              <Ionicons name="construct" size={22} color={colors.warning} />
+              <Ionicons name="construct" size={20} color={colors.warning} />
             </View>
             <Text style={styles.statCount}>{stats.issuesCount}</Text>
-            <Text style={styles.statLabel}>Open Reports</Text>
+            <Text style={styles.statLabel} numberOfLines={1}>Reports</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -367,23 +368,25 @@ export default function HomeScreen({ navigation }) {
             activeOpacity={0.7}
           >
             <View style={[styles.statIconWrap, { backgroundColor: colors.infoLight }]}>
-              <Ionicons name="briefcase" size={22} color={colors.info} />
+              <Ionicons name="briefcase" size={20} color={colors.info} />
             </View>
             <Text style={styles.statCount}>{stats.servicesCount}</Text>
-            <Text style={styles.statLabel}>Local Services</Text>
+            <Text style={styles.statLabel} numberOfLines={1}>Services</Text>
           </TouchableOpacity>
         </View>
 
         {/* Public V1 Banner / Optional Sign-In */}
         {isGuest && (
           <View style={styles.publicBanner}>
-            <View style={styles.publicBadge}>
-              <Ionicons name="globe-outline" size={14} color={colors.primaryDark} />
-              <Text style={styles.publicBadgeText}>V1 Open Access</Text>
+            <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+              <View style={styles.publicBadge}>
+                <Ionicons name="globe-outline" size={13} color={colors.primaryDark} />
+                <Text style={styles.publicBadgeText}>V1 Open Access</Text>
+              </View>
+              <Text style={styles.publicBannerText} numberOfLines={1}>
+                All features unlocked for everyone
+              </Text>
             </View>
-            <Text style={styles.publicBannerText} numberOfLines={1}>
-              All features unlocked for everyone
-            </Text>
             <TouchableOpacity
               style={styles.publicSignInBtn}
               onPress={() => navigation.navigate("Auth")}
@@ -419,7 +422,9 @@ export default function HomeScreen({ navigation }) {
             <View style={styles.pulseHeader}>
               <View style={styles.pulseTag}>
                 <Ionicons name="sparkles" size={13} color={colors.primaryDark} />
-                <Text style={styles.pulseTagText}>Latest in {activeCommunity.name}</Text>
+                <Text style={styles.pulseTagText} numberOfLines={1}>
+                  Latest in {activeCommunity.name}
+                </Text>
               </View>
               <Text style={styles.pulseViewAll}>View Feed →</Text>
             </View>
@@ -441,11 +446,11 @@ export default function HomeScreen({ navigation }) {
         onRequestClose={() => setShowEmergencyModal(false)}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
+          <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom, 24) + 12 }]}>
             <View style={styles.modalHeader}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                <Ionicons name="call" size={24} color={colors.danger} />
-                <Text style={styles.modalTitle}>Emergency Helplines</Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1, minWidth: 0 }}>
+                <Ionicons name="call" size={22} color={colors.danger} />
+                <Text style={styles.modalTitle} numberOfLines={1}>Emergency Helplines</Text>
               </View>
               <TouchableOpacity
                 onPress={() => setShowEmergencyModal(false)}
@@ -459,26 +464,28 @@ export default function HomeScreen({ navigation }) {
               Tap any number below for immediate assistance:
             </Text>
 
-            {emergencyContacts.map((c) => (
-              <TouchableOpacity
-                key={c.number}
-                style={styles.emergencyContactRow}
-                onPress={() => callNumber(c.number, c.label)}
-                activeOpacity={0.7}
-              >
-                <View style={[styles.contactIconCircle, { backgroundColor: c.color + "18" }]}>
-                  <Ionicons name={c.icon} size={22} color={c.color} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.contactLabel}>{c.label}</Text>
-                  <Text style={styles.contactNumber}>{c.number}</Text>
-                </View>
-                <View style={[styles.contactCallBtn, { backgroundColor: c.color }]}>
-                  <Ionicons name="call" size={16} color="#fff" />
-                  <Text style={styles.contactCallBtnText}>Call</Text>
-                </View>
-              </TouchableOpacity>
-            ))}
+            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 380 }}>
+              {emergencyContacts.map((c) => (
+                <TouchableOpacity
+                  key={c.number}
+                  style={styles.emergencyContactRow}
+                  onPress={() => callNumber(c.number, c.label)}
+                  activeOpacity={0.7}
+                >
+                  <View style={[styles.contactIconCircle, { backgroundColor: c.color + "18" }]}>
+                    <Ionicons name={c.icon} size={22} color={c.color} />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.contactLabel} numberOfLines={1}>{c.label}</Text>
+                    <Text style={styles.contactNumber}>{c.number}</Text>
+                  </View>
+                  <View style={[styles.contactCallBtn, { backgroundColor: c.color }]}>
+                    <Ionicons name="call" size={15} color="#fff" />
+                    <Text style={styles.contactCallBtnText}>Call</Text>
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
 
             <TouchableOpacity
               style={styles.closeModalBtn}
@@ -499,9 +506,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   scrollContent: {
-    padding: 20,
-    paddingTop: 54,
-    paddingBottom: 40,
+    paddingHorizontal: 16,
+    paddingBottom: 28,
   },
   contentWrap: {
     width: "100%",
@@ -512,74 +518,69 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 20,
-    gap: 12,
+    marginBottom: 18,
+    gap: 10,
   },
   brandContainer: {
     flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
-  headerLogo: {
-    width: 50,
-    height: 50,
-    borderRadius: radii.md,
-    borderWidth: 1.5,
-    borderColor: "rgba(13,122,95,0.2)",
-    ...shadows.sm,
-  },
-  greeting: {
-    fontSize: 22,
-    fontWeight: "900",
-    color: colors.text,
-    letterSpacing: -0.4,
-  },
-  locationChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    marginTop: 6,
-    backgroundColor: colors.surface,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    borderColor: colors.borderLight,
-    alignSelf: "flex-start",
-    ...shadows.sm,
-  },
-  locationText: {
-    fontSize: 13.5,
-    fontWeight: "800",
-    color: colors.primaryDark,
-    maxWidth: 180,
-  },
-  headerRight: {
+    minWidth: 0,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
   },
+  greeting: {
+    fontSize: 18,
+    fontWeight: "900",
+    color: colors.text,
+    letterSpacing: -0.3,
+  },
+  locationChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    marginTop: 5,
+    backgroundColor: colors.surface,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    alignSelf: "flex-start",
+    maxWidth: "100%",
+    ...shadows.sm,
+  },
+  locationText: {
+    fontSize: 12.5,
+    fontWeight: "800",
+    color: colors.primaryDark,
+    flexShrink: 1,
+  },
+  headerRight: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    flexShrink: 0,
+  },
   sosQuickBtn: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
+    gap: 4,
     backgroundColor: colors.danger,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
     borderRadius: radii.pill,
     ...shadows.emergency,
   },
   sosQuickText: {
     color: "#fff",
     fontWeight: "900",
-    fontSize: 13.5,
-    letterSpacing: 0.5,
+    fontSize: 12.5,
+    letterSpacing: 0.4,
   },
   avatar: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     backgroundColor: colors.primary,
     alignItems: "center",
     justifyContent: "center",
@@ -590,7 +591,7 @@ const styles = StyleSheet.create({
   avatarText: {
     color: "#fff",
     fontWeight: "900",
-    fontSize: 19,
+    fontSize: 16,
   },
   emergencyCard: {
     flexDirection: "row",
@@ -599,45 +600,47 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: "#FECACA",
     borderRadius: radii.xl,
-    padding: 16,
-    marginBottom: 18,
-    gap: 14,
+    padding: 14,
+    marginBottom: 16,
+    gap: 10,
     ...shadows.emergency,
   },
   emergencyIconWrap: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     backgroundColor: "#fff",
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
     borderColor: "#FCA5A5",
+    flexShrink: 0,
   },
   emergencyTitle: {
-    fontSize: 16.5,
+    fontSize: 15.5,
     fontWeight: "900",
     color: colors.danger,
   },
   emergencySubtitle: {
-    fontSize: 13,
+    fontSize: 12.5,
     color: colors.textSecondary,
-    marginTop: 3,
-    lineHeight: 18,
+    marginTop: 2,
+    lineHeight: 17,
   },
   emergencyCallPill: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
+    gap: 3,
     backgroundColor: colors.danger,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
     borderRadius: radii.md,
+    flexShrink: 0,
   },
   emergencyCallPillText: {
     color: "#fff",
     fontWeight: "800",
-    fontSize: 13.5,
+    fontSize: 12.5,
   },
   inviteCard: {
     flexDirection: "row",
@@ -646,77 +649,80 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: "rgba(13,122,95,0.3)",
     borderRadius: radii.xl,
-    padding: 18,
-    marginBottom: 22,
-    gap: 14,
+    padding: 16,
+    marginBottom: 20,
+    gap: 10,
     ...shadows.card,
   },
   inviteTitle: {
-    fontSize: 16.5,
+    fontSize: 15.5,
     fontWeight: "900",
     color: colors.primaryDark,
   },
   inviteSubtitle: {
-    fontSize: 13.5,
+    fontSize: 13,
     color: colors.textSecondary,
-    marginTop: 3,
-    lineHeight: 19,
+    marginTop: 2,
+    lineHeight: 18,
   },
   inviteBtn: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 5,
     backgroundColor: colors.primary,
-    paddingHorizontal: 16,
-    paddingVertical: 11,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     borderRadius: radii.md,
+    flexShrink: 0,
     ...shadows.button,
   },
   inviteBtnText: {
     color: "#fff",
     fontWeight: "800",
-    fontSize: 14,
+    fontSize: 13.5,
   },
   sectionTitle: {
     fontWeight: "900",
-    fontSize: 18.5,
+    fontSize: 18,
     color: colors.text,
-    marginBottom: 14,
+    marginBottom: 12,
     letterSpacing: -0.3,
   },
   statsRow: {
     flexDirection: "row",
-    gap: 12,
-    marginBottom: 24,
+    gap: 8,
+    marginBottom: 20,
   },
   statCard: {
     flex: 1,
     backgroundColor: colors.surface,
     borderRadius: radii.lg,
-    padding: 16,
+    paddingVertical: 14,
+    paddingHorizontal: 8,
     alignItems: "center",
     borderWidth: 1,
     borderColor: colors.borderLight,
     ...shadows.card,
   },
   statIconWrap: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 10,
+    marginBottom: 8,
   },
   statCount: {
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: "900",
     color: colors.text,
   },
   statLabel: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "700",
     color: colors.textMuted,
-    marginTop: 3,
+    marginTop: 2,
+    textAlign: "center",
   },
   actionsGrid: {
     flexDirection: "row",
@@ -733,45 +739,46 @@ const styles = StyleSheet.create({
   publicBanner: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 10,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: "rgba(13,122,95,0.22)",
     borderRadius: radii.lg,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     marginBottom: 18,
     ...shadows.sm,
   },
   publicBadge: {
     flexDirection: "row",
     alignItems: "center",
+    alignSelf: "flex-start",
     gap: 4,
     backgroundColor: colors.primaryLight,
     paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingVertical: 3,
     borderRadius: radii.pill,
   },
   publicBadgeText: {
-    fontSize: 11.5,
+    fontSize: 11,
     fontWeight: "800",
     color: colors.primaryDark,
   },
   publicBannerText: {
-    flex: 1,
     fontSize: 12.5,
     fontWeight: "600",
     color: colors.textSecondary,
   },
   publicSignInBtn: {
     backgroundColor: colors.primary,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
     borderRadius: radii.pill,
+    flexShrink: 0,
   },
   publicSignInText: {
     color: "#fff",
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: "800",
   },
   pulseCard: {
@@ -787,6 +794,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+    gap: 8,
     marginBottom: 8,
   },
   pulseTag: {
@@ -797,16 +805,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: radii.pill,
+    flexShrink: 1,
   },
   pulseTagText: {
     fontSize: 12,
     fontWeight: "800",
     color: colors.primaryDark,
+    flexShrink: 1,
   },
   pulseViewAll: {
     fontSize: 13,
     fontWeight: "800",
     color: colors.primary,
+    flexShrink: 0,
   },
   pulseContent: {
     fontSize: 14.5,

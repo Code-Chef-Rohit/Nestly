@@ -1,6 +1,5 @@
 import React, { useState } from "react";
 import {
-  Image,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -10,11 +9,14 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import colors, { shadows, radii } from "../theme/colors";
 import { useAuth } from "../context/AuthContext";
+import BrandLogo from "../components/BrandLogo";
 
 export default function AuthScreen({ navigation }) {
+  const insets = useSafeAreaInsets();
   const { signIn, signInWithGoogle, continueAsGuest } = useAuth();
   const [mode, setMode] = useState("login"); // 'login' | 'signup'
   const [name, setName] = useState("");
@@ -63,20 +65,32 @@ export default function AuthScreen({ navigation }) {
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          {
+            paddingTop: Math.max(insets.top, 20) + 12,
+            paddingBottom: Math.max(insets.bottom, 24) + 12,
+          },
+        ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.contentWrap}>
+          {navigation?.canGoBack() ? (
+            <TouchableOpacity
+              style={styles.closeBtn}
+              onPress={() => navigation.goBack()}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              accessibilityRole="button"
+              accessibilityLabel="Close sign in"
+            >
+              <Ionicons name="close" size={22} color={colors.text} />
+            </TouchableOpacity>
+          ) : null}
+
           {/* Branded App Logo Header */}
           <View style={styles.header}>
-            <View style={styles.logoCircle}>
-              <Image
-                source={require("../../assets/logo.png")}
-                style={styles.logoImage}
-                resizeMode="cover"
-              />
-            </View>
+            <BrandLogo size="lg" style={styles.logoFrame} />
             <Text style={styles.title}>Nestly</Text>
             <Text style={styles.subtitle}>
               {mode === "login"
@@ -257,35 +271,32 @@ const styles = StyleSheet.create({
   scrollContent: {
     flexGrow: 1,
     justifyContent: "center",
-    paddingHorizontal: 20,
-    paddingVertical: 36,
+    paddingHorizontal: 18,
   },
   contentWrap: {
     width: "100%",
     maxWidth: 480,
     alignSelf: "center",
   },
-  header: {
-    alignItems: "center",
-    marginBottom: 24,
-  },
-  logoCircle: {
-    width: 88,
-    height: 88,
-    borderRadius: 24,
-    overflow: "hidden",
+  closeBtn: {
+    alignSelf: "flex-end",
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 16,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.35,
-    shadowRadius: 10,
-    elevation: 6,
+    marginBottom: 8,
+    ...shadows.sm,
   },
-  logoImage: {
-    width: "100%",
-    height: "100%",
+  header: {
+    alignItems: "center",
+    marginBottom: 22,
+  },
+  logoFrame: {
+    marginBottom: 14,
   },
   title: {
     fontSize: 32,

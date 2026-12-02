@@ -9,6 +9,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useQuery } from "@tanstack/react-query";
@@ -27,6 +28,7 @@ import {
 } from "../constants/publicDefaults";
 
 export default function ServicesScreen({ navigation, route }) {
+  const insets = useSafeAreaInsets();
   const { community, user } = useAuth();
   const activeCommunity = community || PUBLIC_COMMUNITY;
   const [tab, setTab] = useState(route?.params?.initialTab || "services"); // 'services' | 'issues'
@@ -172,12 +174,12 @@ export default function ServicesScreen({ navigation, route }) {
   const handleRefresh = tab === "services" ? refetchServices : refetchIssues;
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingTop: Math.max(insets.top, 16) + 8 }]}>
       <View style={styles.contentWrap}>
         {/* Header Row */}
         <View style={styles.headerRow}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.title}>Services & Civic Help</Text>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.title} numberOfLines={1}>Services & Help</Text>
             <Text style={styles.subtitle} numberOfLines={1}>
               Verified local pros for {community?.name || "your area"}
             </Text>
@@ -191,7 +193,7 @@ export default function ServicesScreen({ navigation, route }) {
             accessibilityLabel="List Your Service"
           >
             <Ionicons name="add" size={18} color="#fff" />
-            <Text style={styles.addServiceBtnText}>+ List Service</Text>
+            <Text style={styles.addServiceBtnText}>List Service</Text>
           </TouchableOpacity>
         </View>
 
@@ -204,11 +206,11 @@ export default function ServicesScreen({ navigation, route }) {
           >
             <Ionicons
               name="construct"
-              size={18}
+              size={16}
               color={tab === "services" ? "#fff" : colors.textMuted}
             />
-            <Text style={[styles.tabText, tab === "services" && styles.tabTextActive]}>
-              Local Services ({services.length})
+            <Text style={[styles.tabText, tab === "services" && styles.tabTextActive]} numberOfLines={1}>
+              Services ({services.length})
             </Text>
           </TouchableOpacity>
 
@@ -219,11 +221,11 @@ export default function ServicesScreen({ navigation, route }) {
           >
             <Ionicons
               name="clipboard"
-              size={18}
+              size={16}
               color={tab === "issues" ? "#fff" : colors.textMuted}
             />
-            <Text style={[styles.tabText, tab === "issues" && styles.tabTextActive]}>
-              My Reports ({issues.length})
+            <Text style={[styles.tabText, tab === "issues" && styles.tabTextActive]} numberOfLines={1}>
+              Reports ({issues.length})
             </Text>
           </TouchableOpacity>
         </View>
@@ -378,7 +380,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
-    paddingTop: 54,
   },
   contentWrap: {
     flex: 1,
@@ -390,42 +391,43 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingHorizontal: 20,
-    marginBottom: 16,
-    gap: 12,
+    paddingHorizontal: 16,
+    marginBottom: 14,
+    gap: 10,
   },
   title: {
-    fontSize: 22,
+    fontSize: 21,
     fontWeight: "900",
     color: colors.text,
     letterSpacing: -0.3,
   },
   subtitle: {
-    fontSize: 13.5,
+    fontSize: 13,
     color: colors.textMuted,
     marginTop: 2,
   },
   addServiceBtn: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
+    gap: 4,
     backgroundColor: colors.primary,
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     paddingVertical: 9,
     borderRadius: radii.pill,
+    flexShrink: 0,
     ...shadows.button,
   },
   addServiceBtnText: {
     color: "#fff",
     fontWeight: "800",
-    fontSize: 13.5,
+    fontSize: 13,
   },
   tabRow: {
     flexDirection: "row",
     backgroundColor: colors.surface,
     borderRadius: radii.xl,
-    padding: 5,
-    marginHorizontal: 20,
+    padding: 4,
+    marginHorizontal: 16,
     marginBottom: 14,
     borderWidth: 1,
     borderColor: colors.borderLight,
@@ -434,8 +436,9 @@ const styles = StyleSheet.create({
   tab: {
     flex: 1,
     flexDirection: "row",
-    gap: 8,
-    paddingVertical: 12,
+    gap: 6,
+    paddingVertical: 11,
+    paddingHorizontal: 8,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: radii.md,
@@ -445,7 +448,7 @@ const styles = StyleSheet.create({
     ...shadows.sm,
   },
   tabText: {
-    fontSize: 14.5,
+    fontSize: 13.5,
     fontWeight: "700",
     color: colors.textMuted,
   },
@@ -460,8 +463,8 @@ const styles = StyleSheet.create({
     borderColor: "rgba(13,122,95,0.25)",
     borderRadius: radii.xl,
     padding: 14,
-    marginHorizontal: 20,
-    marginBottom: 14,
+    marginHorizontal: 16,
+    marginBottom: 12,
     gap: 12,
     ...shadows.card,
   },
@@ -494,7 +497,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
     paddingHorizontal: 14,
     height: 44,
-    marginHorizontal: 20,
+    marginHorizontal: 16,
     marginBottom: 10,
     gap: 8,
     ...shadows.sm,
@@ -505,7 +508,7 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   filterBar: {
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
     gap: 8,
     alignItems: "center",
   },
@@ -532,9 +535,9 @@ const styles = StyleSheet.create({
     color: "#fff",
   },
   listContent: {
-    padding: 20,
+    padding: 16,
     paddingTop: 4,
-    paddingBottom: 40,
+    paddingBottom: 32,
   },
   center: {
     flex: 1,

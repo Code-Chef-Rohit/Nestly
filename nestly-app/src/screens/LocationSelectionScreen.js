@@ -1,16 +1,17 @@
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
-  Image,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Location from "expo-location";
@@ -19,8 +20,10 @@ import { supabase, isSupabaseConfigured } from "../config/supabase";
 import { useAuth } from "../context/AuthContext";
 import { PUBLIC_COMMUNITY, STORAGE_KEYS, isUuid } from "../constants/publicDefaults";
 import { showAlert } from "../utils/platformAlert";
+import BrandLogo from "../components/BrandLogo";
 
 export default function LocationSelectionScreen({ navigation }) {
+  const insets = useSafeAreaInsets();
   const { joinCommunity, user } = useAuth();
   const [query, setQuery] = useState("");
   const [detecting, setDetecting] = useState(false);
@@ -222,7 +225,7 @@ export default function LocationSelectionScreen({ navigation }) {
   }
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingTop: Math.max(insets.top, 16) + 8 }]}>
       <View style={styles.contentWrap}>
         {/* Back button when opened from MainStack */}
         {navigation?.canGoBack() ? (
@@ -233,19 +236,13 @@ export default function LocationSelectionScreen({ navigation }) {
             accessibilityRole="button"
             accessibilityLabel="Go back"
           >
-            <Ionicons name="arrow-back" size={24} color={colors.text} />
+            <Ionicons name="arrow-back" size={22} color={colors.text} />
           </TouchableOpacity>
         ) : null}
 
         {/* Branded Logo Header */}
         <View style={styles.header}>
-          <View style={styles.iconWrap}>
-            <Image
-              source={require("../../assets/logo.png")}
-              style={styles.logoImage}
-              resizeMode="cover"
-            />
-          </View>
+          <BrandLogo size="md" style={styles.logoFrame} />
           <Text style={styles.title}>Select Your Community</Text>
           <Text style={styles.subtitle}>
             Connect with neighbours, view local updates, and access civic help.
@@ -326,8 +323,8 @@ export default function LocationSelectionScreen({ navigation }) {
                   <View style={styles.commIconCircle}>
                     <Ionicons name="business" size={22} color={colors.primary} />
                   </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.commName}>{item.name}</Text>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.commName} numberOfLines={1}>{item.name}</Text>
                     <Text style={styles.commAddress} numberOfLines={1}>
                       {item.address || "Local Area"}
                     </Text>
@@ -377,8 +374,11 @@ export default function LocationSelectionScreen({ navigation }) {
         animationType="slide"
         onRequestClose={() => setCreateModalVisible(false)}
       >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
+        <KeyboardAvoidingView
+          style={styles.modalOverlay}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        >
+          <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom, 24) + 12 }]}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Add Your Community</Text>
               <TouchableOpacity onPress={() => setCreateModalVisible(false)}>
@@ -418,7 +418,7 @@ export default function LocationSelectionScreen({ navigation }) {
               </Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
@@ -428,41 +428,33 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
-    paddingTop: 54,
   },
   contentWrap: {
     flex: 1,
     width: "100%",
     maxWidth: 500,
     alignSelf: "center",
-    paddingHorizontal: 20,
+    paddingHorizontal: 18,
   },
   header: {
     alignItems: "center",
-    marginBottom: 20,
+    marginBottom: 18,
   },
   backBtn: {
     alignSelf: "flex-start",
-    padding: 4,
-    marginBottom: 4,
-  },
-  iconWrap: {
-    width: 72,
-    height: 72,
-    borderRadius: 20,
-    overflow: "hidden",
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 14,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 4,
+    marginBottom: 8,
+    ...shadows.sm,
   },
-  logoImage: {
-    width: "100%",
-    height: "100%",
+  logoFrame: {
+    marginBottom: 12,
   },
   title: {
     fontSize: 24,

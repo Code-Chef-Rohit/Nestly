@@ -1,6 +1,6 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import { Platform } from "react-native";
-import { NavigationContainer } from "@react-navigation/native";
+import { NavigationContainer, useNavigationContainerRef } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -9,6 +9,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "../context/AuthContext";
 import colors from "../theme/colors";
 
+import SplashScreen from "../screens/SplashScreen";
 import AuthScreen from "../screens/AuthScreen";
 import LocationSelectionScreen from "../screens/LocationSelectionScreen";
 import JoinCommunityScreen from "../screens/JoinCommunityScreen";
@@ -38,16 +39,17 @@ function MainTabs() {
     <Tab.Navigator
       screenOptions={({ route }) => ({
         headerShown: false,
+        tabBarHideOnKeyboard: Platform.OS !== "web",
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textMuted,
         tabBarLabelStyle: {
-          fontSize: 12.5,
+          fontSize: 12,
           fontWeight: "700",
           marginTop: -2,
         },
         tabBarStyle: {
           borderTopColor: colors.borderLight,
-          borderTopWidth: 1.5,
+          borderTopWidth: 1,
           height: 54 + bottomPadding,
           paddingBottom: bottomPadding,
           paddingTop: 6,
@@ -61,7 +63,7 @@ function MainTabs() {
         tabBarIcon: ({ color, focused }) => (
           <Ionicons
             name={focused ? TAB_ICONS[route.name] : `${TAB_ICONS[route.name]}-outline`}
-            size={24}
+            size={23}
             color={color}
           />
         ),
@@ -119,24 +121,52 @@ function OnboardingStack() {
   );
 }
 
+function AuthStack() {
+  return (
+    <Stack.Navigator screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="Auth" component={AuthScreen} />
+      <Stack.Screen name="JoinCommunity" component={JoinCommunityScreen} />
+      <Stack.Screen name="LocationSelection" component={LocationSelectionScreen} />
+    </Stack.Navigator>
+  );
+}
+
 const linking = {
   prefixes: ["nestly://", "https://nestly.app"],
   config: {
     screens: {
       JoinCommunity: "join",
+      LocationSelection: "select-community",
+      Auth: "auth",
     },
   },
 };
 
 export default function AppNavigator() {
-  const { isAuthenticated, hasCommunity } = useAuth();
+  const { isAuthenticated, hasCommunity, loading } = useAuth();
+  const navigationRef = useNavigationContainerRef();
+  const handledWebInviteRef = useRef(false);
+
+  useEffect(() => {
+    if (loading || handledWebInviteRef.current) return;
+    if (Platform.OS === "web" && typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const inviteCommunityId = params.get("communityId");
+      if (inviteCommunityId && navigationRef.isReady()) {
+        handledWebInviteRef.current = true;
+        navigationRef.navigate("JoinCommunity", { communityId: inviteCommunityId });
+      }
+    }
+  }, [loading, navigationRef]);
+
+  if (loading) {
+    return <SplashScreen />;
+  }
 
   return (
-    <NavigationContainer linking={linking}>
+    <NavigationContainer ref={navigationRef} linking={linking}>
       {!isAuthenticated ? (
-        <Stack.Navigator screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="Auth" component={AuthScreen} />
-        </Stack.Navigator>
+        <AuthStack />
       ) : !hasCommunity ? (
         <OnboardingStack />
       ) : (

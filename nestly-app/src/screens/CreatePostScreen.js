@@ -10,6 +10,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import colors, { shadows, radii } from "../theme/colors";
@@ -32,6 +33,7 @@ import {
 } from "../utils/moderation";
 
 export default function CreatePostScreen({ navigation }) {
+  const insets = useSafeAreaInsets();
   const { community, user } = useAuth();
   const queryClient = useQueryClient();
   const [category, setCategory] = useState(FEED_CATEGORIES[0]);
@@ -184,7 +186,13 @@ export default function CreatePostScreen({ navigation }) {
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          {
+            paddingTop: Math.max(insets.top, 16) + 8,
+            paddingBottom: Math.max(insets.bottom, 24) + 12,
+          },
+        ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
@@ -273,9 +281,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   scrollContent: {
-    padding: 20,
-    paddingTop: 54,
-    paddingBottom: 40,
+    paddingHorizontal: 16,
   },
   contentWrap: {
     width: "100%",

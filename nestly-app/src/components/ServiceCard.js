@@ -1,15 +1,18 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   Alert,
+  KeyboardAvoidingView,
   Linking,
   Modal,
   Platform,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import colors, { shadows, radii } from "../theme/colors";
 import { showAlert } from "../utils/platformAlert";
@@ -17,6 +20,7 @@ import { useAuth } from "../context/AuthContext";
 import { notifyServiceBooking } from "../services/emailClient";
 
 export default function ServiceCard({ service }) {
+  const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const phoneNumber = service.phone || service.location || "9876543210";
   const price = Number(service.starting_price || service.startingPrice) || 299;
@@ -106,14 +110,14 @@ export default function ServiceCard({ service }) {
     <View style={styles.card}>
       {/* Title & verification */}
       <View style={styles.row}>
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <Text style={styles.name}>{service.name}</Text>
+            <Text style={styles.name} numberOfLines={2}>{service.name}</Text>
             {service.verified && (
-              <Ionicons name="checkmark-circle" size={18} color={colors.success} />
+              <Ionicons name="checkmark-circle" size={18} color={colors.success} style={{ flexShrink: 0 }} />
             )}
           </View>
-          <Text style={styles.category}>{service.category}</Text>
+          <Text style={styles.category} numberOfLines={1}>{service.category}</Text>
         </View>
 
         {price ? (
@@ -181,12 +185,15 @@ export default function ServiceCard({ service }) {
         animationType="slide"
         onRequestClose={() => setBookingModalVisible(false)}
       >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
+        <KeyboardAvoidingView
+          style={styles.modalOverlay}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        >
+          <View style={[styles.modalCard, { paddingBottom: Math.max(insets.bottom, 22) + 12 }]}>
             <View style={styles.modalHeader}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                <Ionicons name="calendar" size={24} color={colors.primary} />
-                <Text style={styles.modalTitle}>Book {service.name}</Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1, minWidth: 0 }}>
+                <Ionicons name="calendar" size={22} color={colors.primary} />
+                <Text style={styles.modalTitle} numberOfLines={1}>Book {service.name}</Text>
               </View>
               <TouchableOpacity
                 onPress={() => setBookingModalVisible(false)}
@@ -196,7 +203,11 @@ export default function ServiceCard({ service }) {
               </TouchableOpacity>
             </View>
 
-            <Text style={styles.modalCategory}>Category: {service.category}</Text>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+            >
+              <Text style={styles.modalCategory}>Category: {service.category}</Text>
 
             {/* Estimated Charge Box */}
             <View style={styles.splitBox}>
@@ -257,8 +268,9 @@ export default function ServiceCard({ service }) {
                 {confirmed ? "Booking Confirmed..." : "Confirm & Send Booking"}
               </Text>
             </TouchableOpacity>
+            </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
@@ -278,16 +290,18 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
+    gap: 10,
     marginBottom: 10,
   },
   name: {
     fontWeight: "800",
-    fontSize: 17.5,
+    fontSize: 17,
     color: colors.text,
     letterSpacing: -0.2,
+    flexShrink: 1,
   },
   category: {
-    fontSize: 14,
+    fontSize: 13.5,
     color: colors.textMuted,
     marginTop: 2,
     fontWeight: "600",
@@ -295,9 +309,10 @@ const styles = StyleSheet.create({
   priceContainer: {
     alignItems: "flex-end",
     backgroundColor: colors.primaryLight,
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: radii.sm,
+    flexShrink: 0,
     borderWidth: 1,
     borderColor: "rgba(13,122,95,0.15)",
   },
@@ -408,8 +423,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
-    padding: 24,
-    paddingBottom: 38,
+    padding: 20,
+    maxHeight: "90%",
     maxWidth: 520,
     width: "100%",
     alignSelf: "center",
@@ -419,12 +434,14 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+    gap: 10,
     marginBottom: 4,
   },
   modalTitle: {
-    fontSize: 20,
+    fontSize: 18.5,
     fontWeight: "800",
     color: colors.text,
+    flexShrink: 1,
   },
   modalCategory: {
     fontSize: 14,

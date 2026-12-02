@@ -14,16 +14,21 @@ export default function IssueCard({ issue }) {
       ? "person"
       : "alert-circle";
 
+  const shortId =
+    String(issue.id || "").length > 12
+      ? String(issue.id).slice(0, 8).toUpperCase()
+      : issue.id;
+
   return (
     <View style={styles.card}>
       <View style={styles.row}>
         <View style={styles.categoryBadge}>
           <Ionicons name="construct-outline" size={14} color={colors.primaryDark} />
-          <Text style={styles.categoryText}>{issue.category || "General Issue"}</Text>
+          <Text style={styles.categoryText} numberOfLines={1}>{issue.category || "General Issue"}</Text>
         </View>
         <View style={[styles.statusPill, { backgroundColor: dotColor + "18", borderColor: dotColor + "40" }]}>
           <Ionicons name={statusIcon} size={14} color={dotColor} />
-          <Text style={[styles.statusText, { color: dotColor }]}>{issue.status}</Text>
+          <Text style={[styles.statusText, { color: dotColor }]} numberOfLines={1}>{issue.status}</Text>
         </View>
       </View>
 
@@ -31,9 +36,9 @@ export default function IssueCard({ issue }) {
 
       <View style={styles.footerRow}>
         <View style={styles.ticketPill}>
-          <Text style={styles.id}>Ticket #{issue.id}</Text>
+          <Text style={styles.id} numberOfLines={1}>Ticket #{shortId}</Text>
         </View>
-        <Text style={styles.meta}>
+        <Text style={styles.meta} numberOfLines={1}>
           {issue.reporter ? `By ${issue.reporter} · ` : ""}
           {issue.created_at ? new Date(issue.created_at).toLocaleDateString() : "Recent"}
         </Text>
@@ -56,6 +61,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+    flexWrap: "wrap",
+    gap: 8,
     marginBottom: 12,
   },
   categoryBadge: {
@@ -97,6 +104,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+    flexWrap: "wrap",
+    gap: 8,
     paddingTop: 10,
     borderTopWidth: 1,
     borderTopColor: colors.borderLight,
@@ -106,6 +115,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: radii.xs,
+    flexShrink: 0,
   },
   id: {
     fontSize: 12,
@@ -115,5 +125,6 @@ const styles = StyleSheet.create({
   meta: {
     fontSize: 12.5,
     color: colors.textMuted,
+    flexShrink: 1,
   },
 });

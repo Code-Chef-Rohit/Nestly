@@ -1,16 +1,17 @@
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
-  Image,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import colors, { shadows, radii } from "../theme/colors";
@@ -19,9 +20,11 @@ import { supabase, isSupabaseConfigured } from "../config/supabase";
 import { shareCommunityInvite } from "../utils/shareInvite";
 import { showAlert } from "../utils/platformAlert";
 import { PUBLIC_COMMUNITY, STORAGE_KEYS, isUuid } from "../constants/publicDefaults";
+import BrandLogo from "../components/BrandLogo";
 
 export default function JoinCommunityScreen({ route, navigation }) {
-  const { joinCommunity, user } = useAuth();
+  const insets = useSafeAreaInsets();
+  const { joinCommunity, user, hasCommunity } = useAuth();
   const searchParam = route?.params?.query || "";
   const communityIdParam = route?.params?.communityId || "";
   const [query, setQuery] = useState(searchParam);
@@ -47,15 +50,43 @@ export default function JoinCommunityScreen({ route, navigation }) {
   async function fetchById(id) {
     setLoading(true);
     try {
-      if (isSupabaseConfigured) {
-        const { data, error } = await supabase.from("communities").select("*").eq("id", id).single();
+      if (id === PUBLIC_COMMUNITY.id) {
+        setCommunities([PUBLIC_COMMUNITY]);
+        setSelected(PUBLIC_COMMUNITY.id);
+        return;
+      }
+
+      try {
+        const raw = await AsyncStorage.getItem(STORAGE_KEYS.LOCAL_COMMUNITIES);
+        const localComms = raw ? JSON.parse(raw) : [];
+        const localMatch = Array.isArray(localComms)
+          ? localComms.find((c) => c.id === id)
+          : null;
+        if (localMatch) {
+          setCommunities([localMatch]);
+          setSelected(localMatch.id);
+          return;
+        }
+      } catch (e) {}
+
+      if (isSupabaseConfigured && isUuid(id)) {
+        const { data, error } = await supabase
+          .from("communities")
+          .select("*")
+          .eq("id", id)
+          .single();
         if (!error && data) {
           setCommunities([data]);
           setSelected(data.id);
+          return;
         }
       }
+
+      // Fallback to all communities if invite ID wasn't found
+      await fetchCommunities("");
     } catch (e) {
       console.warn("Notice loading community by id:", e.message);
+      await fetchCommunities("");
     } finally {
       setLoading(false);
     }
@@ -137,12 +168,16 @@ export default function JoinCommunityScreen({ route, navigation }) {
       await joinCommunity(chosen);
       if (navigation?.canGoBack()) {
         navigation.goBack();
+      } else if (hasCommunity) {
+        navigation.navigate("MainTabs");
       }
     } catch (err) {
       console.warn("Join community notice:", err.message);
       await joinCommunity(chosen);
       if (navigation?.canGoBack()) {
         navigation.goBack();
+      } else if (hasCommunity) {
+        navigation.navigate("MainTabs");
       }
     } finally {
       setRequesting(false);
@@ -219,24 +254,37 @@ export default function JoinCommunityScreen({ route, navigation }) {
   }
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingTop: Math.max(insets.top, 16) + 8 }]}>
       <View style={styles.contentWrap}>
         <View style={styles.header}>
-          <TouchableOpacity
-            onPress={() => navigation.goBack()}
-            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-          >
-            <Ionicons name="arrow-back" size={26} color={colors.text} />
-          </TouchableOpacity>
+          {navigation?.canGoBack() ? (
+            <TouchableOpacity
+              style={styles.navIconBtn}
+              onPress={() => navigation.goBack()}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+            >
+              <Ionicons name="arrow-back" size={22} color={colors.text} />
+            </TouchableOpacity>
+          ) : hasCommunity ? (
+            <TouchableOpacity
+              style={styles.navIconBtn}
+              onPress={() => navigation.navigate("MainTabs")}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              accessibilityRole="button"
+              accessibilityLabel="Go to Home"
+            >
+              <Ionicons name="home-outline" size={20} color={colors.text} />
+            </TouchableOpacity>
+          ) : (
+            <View style={{ width: 38 }} />
+          )}
           <View style={styles.headerTitleWrap}>
-            <Image
-              source={require("../../assets/logo.png")}
-              style={styles.headerLogo}
-              resizeMode="contain"
-            />
-            <Text style={styles.title}>Neighbourhoods</Text>
+            <BrandLogo size="sm" style={{ width: 32, height: 32, borderRadius: 9 }} />
+            <Text style={styles.title} numberOfLines={1}>Neighbourhoods</Text>
           </View>
-          <View style={{ width: 26 }} />
+          <View style={{ width: 38 }} />
         </View>
 
         <Text style={styles.subtitle}>
@@ -284,9 +332,9 @@ export default function JoinCommunityScreen({ route, navigation }) {
                   <View style={styles.cardIcon}>
                     <Ionicons name="business" size={22} color={colors.primary} />
                   </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.cardTitle}>{item.name}</Text>
-                    <Text style={styles.cardSubtitle}>{item.address || "Local Area"}</Text>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.cardTitle} numberOfLines={1}>{item.name}</Text>
+                    <Text style={styles.cardSubtitle} numberOfLines={1}>{item.address || "Local Area"}</Text>
                   </View>
                   <Ionicons
                     name={isSelected ? "checkmark-circle" : "ellipse-outline"}
@@ -327,7 +375,7 @@ export default function JoinCommunityScreen({ route, navigation }) {
 
         {communities.length > 0 && (
           <TouchableOpacity
-            style={styles.joinBtn}
+            style={[styles.joinBtn, { marginBottom: Math.max(insets.bottom, 16) + 8 }]}
             onPress={handleJoin}
             disabled={requesting || !selected}
             activeOpacity={0.8}
@@ -346,8 +394,11 @@ export default function JoinCommunityScreen({ route, navigation }) {
         animationType="slide"
         onRequestClose={() => setCreateModalVisible(false)}
       >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+        <KeyboardAvoidingView
+          style={styles.modalOverlay}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        >
+          <View style={[styles.modalContent, { paddingBottom: Math.max(insets.bottom, 24) + 12 }]}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Create New Community</Text>
               <TouchableOpacity onPress={() => setCreateModalVisible(false)}>
@@ -383,7 +434,7 @@ export default function JoinCommunityScreen({ route, navigation }) {
               </Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
@@ -393,33 +444,38 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
-    paddingTop: 54,
   },
   contentWrap: {
     flex: 1,
     width: "100%",
     maxWidth: 500,
     alignSelf: "center",
-    paddingHorizontal: 20,
+    paddingHorizontal: 18,
   },
   header: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 8,
+    marginBottom: 10,
+  },
+  navIconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    alignItems: "center",
+    justifyContent: "center",
+    ...shadows.sm,
   },
   headerTitleWrap: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
   },
-  headerLogo: {
-    width: 28,
-    height: 28,
-    borderRadius: 7,
-  },
   title: {
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: "900",
     color: colors.text,
   },

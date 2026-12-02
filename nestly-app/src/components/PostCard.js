@@ -13,16 +13,16 @@ export default function PostCard({ post, onLike, onReply, onShare, onReport }) {
         <View style={styles.avatar}>
           <Text style={styles.avatarText}>{authorInitial}</Text>
         </View>
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-            <Text style={styles.author}>{post.author || "Resident"}</Text>
+            <Text style={styles.author} numberOfLines={1}>{post.author || "Resident"}</Text>
             <Ionicons name="checkmark-circle" size={15} color={colors.primary} />
           </View>
           <Text style={styles.time}>{post.time || "Recent update"}</Text>
         </View>
         {post.category && (
           <View style={styles.badge}>
-            <Text style={styles.badgeText}>{post.category}</Text>
+            <Text style={styles.badgeText} numberOfLines={1}>{post.category}</Text>
           </View>
         )}
       </View>
@@ -107,29 +107,32 @@ const styles = StyleSheet.create({
   headerRow: {
     flexDirection: "row",
     alignItems: "center",
+    gap: 8,
     marginBottom: 12,
   },
   avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     backgroundColor: colors.primary,
     alignItems: "center",
     justifyContent: "center",
-    marginRight: 12,
+    marginRight: 4,
     borderWidth: 2,
     borderColor: colors.primaryLight,
+    flexShrink: 0,
   },
   avatarText: {
     color: "#fff",
     fontWeight: "900",
-    fontSize: 18,
+    fontSize: 17,
   },
   author: {
     fontWeight: "800",
-    fontSize: 16,
+    fontSize: 15.5,
     color: colors.text,
     letterSpacing: -0.2,
+    flexShrink: 1,
   },
   time: {
     fontSize: 12.5,
@@ -138,29 +141,31 @@ const styles = StyleSheet.create({
   },
   badge: {
     backgroundColor: colors.primaryLight,
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: radii.pill,
     alignSelf: "flex-start",
+    flexShrink: 0,
     borderWidth: 1,
     borderColor: "rgba(13,122,95,0.15)",
   },
   badgeText: {
-    fontSize: 12,
+    fontSize: 11.5,
     color: colors.primaryDark,
     fontWeight: "800",
   },
   content: {
-    fontSize: 16,
+    fontSize: 15.5,
     color: colors.textSecondary,
-    lineHeight: 24,
+    lineHeight: 23,
     marginBottom: 14,
     letterSpacing: -0.1,
   },
   actionsRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 16,
+    flexWrap: "wrap",
+    gap: 8,
     paddingTop: 12,
     borderTopWidth: 1,
     borderTopColor: colors.borderLight,
@@ -168,9 +173,9 @@ const styles = StyleSheet.create({
   actionBtn: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 5,
     paddingVertical: 6,
-    paddingHorizontal: 10,
+    paddingHorizontal: 9,
     borderRadius: radii.sm,
     backgroundColor: colors.surfaceSubtle,
   },
