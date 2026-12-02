@@ -252,7 +252,9 @@ export default function AddServiceScreen({ navigation }) {
           {/* Phone Number */}
           <View style={styles.fieldGroup}>
             <View style={styles.labelRow}>
-              <Text style={styles.label}>Contact Phone Number *</Text>
+              <Text style={[styles.label, { marginBottom: 0, flexShrink: 1 }]}>
+                Contact Phone Number *
+              </Text>
               <Text style={[styles.counterText, phone.length === 10 && styles.counterTextSuccess]}>
                 {phone.length}/10 digits
               </Text>
@@ -378,6 +380,7 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   locationBannerText: {
+    flex: 1,
     fontSize: 14.5,
     color: colors.primaryDark,
   },
@@ -388,6 +391,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+    gap: 8,
     marginBottom: 8,
   },
   label: {

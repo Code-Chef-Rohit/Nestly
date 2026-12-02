@@ -303,7 +303,7 @@ export default function HomeScreen({ navigation }) {
           <View style={styles.emergencyIconWrap}>
             <Ionicons name="shield-checkmark" size={28} color={colors.danger} />
           </View>
-          <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.emergencyTitle}>Emergency & Quick Helplines</Text>
             <Text style={styles.emergencySubtitle}>
               One-touch call for Ambulance, Security & Senior Helpline
@@ -728,9 +728,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     flexWrap: "wrap",
     backgroundColor: colors.surface,
-    padding: 18,
-    paddingTop: 22,
-    paddingBottom: 6,
+    paddingHorizontal: 12,
+    paddingTop: 20,
+    paddingBottom: 4,
     borderRadius: radii.xl,
     borderWidth: 1,
     borderColor: colors.borderLight,

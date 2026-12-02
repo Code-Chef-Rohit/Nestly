@@ -311,6 +311,7 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   locationBannerText: {
+    flex: 1,
     fontSize: 14.5,
     color: colors.primaryDark,
   },

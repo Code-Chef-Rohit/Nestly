@@ -105,7 +105,7 @@ export default function ProfileScreen({ navigation }) {
               <View style={styles.menuIconCircle}>
                 <Ionicons name={item.icon} size={22} color={colors.primary} />
               </View>
-              <View style={{ flex: 1 }}>
+              <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={styles.menuLabel}>{item.label}</Text>
                 {item.sub ? <Text style={styles.menuSub}>{item.sub}</Text> : null}
               </View>
@@ -196,12 +196,14 @@ const styles = StyleSheet.create({
     fontWeight: "900",
     color: colors.text,
     letterSpacing: -0.3,
+    textAlign: "center",
   },
   email: {
     fontSize: 14.5,
     color: colors.textMuted,
     marginTop: 4,
     fontWeight: "500",
+    textAlign: "center",
   },
   communityBadge: {
     flexDirection: "row",

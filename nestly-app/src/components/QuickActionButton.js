@@ -14,10 +14,10 @@ export default function QuickActionButton({ icon, label, onPress, color, bgColor
       activeOpacity={0.65}
       accessibilityRole="button"
       accessibilityLabel={label}
-      hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+      hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
     >
       <View style={[styles.iconCircle, { backgroundColor: containerBg }]}>
-        <Ionicons name={icon} size={26} color={iconColor} />
+        <Ionicons name={icon} size={24} color={iconColor} />
       </View>
       <Text style={styles.label} numberOfLines={2}>
         {label}
@@ -30,25 +30,25 @@ const styles = StyleSheet.create({
   wrap: {
     width: "25%",
     alignItems: "center",
-    marginBottom: 18,
-    paddingHorizontal: 4,
+    marginBottom: 16,
+    paddingHorizontal: 3,
   },
   iconCircle: {
-    width: 62,
-    height: 62,
-    borderRadius: 20,
+    width: 54,
+    height: 54,
+    borderRadius: 17,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 8,
+    marginBottom: 7,
     borderWidth: 1,
     borderColor: "rgba(0,0,0,0.06)",
     ...shadows.card,
   },
   label: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: "800",
     color: colors.text,
     textAlign: "center",
-    lineHeight: 17,
+    lineHeight: 16,
   },
 });

@@ -460,6 +460,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+    gap: 8,
     marginBottom: 6,
   },
   splitLabel: {
@@ -478,11 +479,14 @@ const styles = StyleSheet.create({
     marginVertical: 8,
   },
   splitTotalLabel: {
+    flex: 1,
+    minWidth: 0,
     fontSize: 15,
     fontWeight: "800",
     color: colors.primaryDark,
   },
   splitTotalValue: {
+    flexShrink: 0,
     fontSize: 20,
     fontWeight: "900",
     color: colors.primaryDark,

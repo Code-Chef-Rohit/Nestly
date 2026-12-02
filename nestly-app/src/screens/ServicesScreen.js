@@ -241,7 +241,7 @@ export default function ServicesScreen({ navigation, route }) {
               <View style={styles.partnerIconCircle}>
                 <Ionicons name="briefcase" size={20} color={colors.primary} />
               </View>
-              <View style={{ flex: 1 }}>
+              <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={styles.partnerBannerTitle}>Offer a service in your area?</Text>
                 <Text style={styles.partnerBannerSubtitle}>
                   List your service in {community?.name || "your community"} directory.

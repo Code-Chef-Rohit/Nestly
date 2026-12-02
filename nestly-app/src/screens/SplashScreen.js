@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from "react";
-import { ActivityIndicator, Animated, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Animated, Platform, StyleSheet, Text, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import BrandLogo from "../components/BrandLogo";
@@ -11,17 +11,18 @@ export default function SplashScreen({ message = "Connecting your neighbourhood.
   const scaleAnim = useRef(new Animated.Value(0.92)).current;
 
   useEffect(() => {
+    const useNative = Platform.OS !== "web";
     Animated.parallel([
       Animated.timing(fadeAnim, {
         toValue: 1,
         duration: 420,
-        useNativeDriver: true,
+        useNativeDriver: useNative,
       }),
       Animated.spring(scaleAnim, {
         toValue: 1,
         friction: 7,
         tension: 60,
-        useNativeDriver: true,
+        useNativeDriver: useNative,
       }),
     ]).start();
   }, [fadeAnim, scaleAnim]);

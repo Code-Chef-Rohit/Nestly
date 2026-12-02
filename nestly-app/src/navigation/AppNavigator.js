@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useCallback, useEffect, useRef } from "react";
 import { Platform } from "react-native";
 import { NavigationContainer, useNavigationContainerRef } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
@@ -147,7 +147,7 @@ export default function AppNavigator() {
   const navigationRef = useNavigationContainerRef();
   const handledWebInviteRef = useRef(false);
 
-  useEffect(() => {
+  const tryHandleWebInvite = useCallback(() => {
     if (loading || handledWebInviteRef.current) return;
     if (Platform.OS === "web" && typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
@@ -159,12 +159,20 @@ export default function AppNavigator() {
     }
   }, [loading, navigationRef]);
 
+  useEffect(() => {
+    tryHandleWebInvite();
+  }, [tryHandleWebInvite]);
+
   if (loading) {
     return <SplashScreen />;
   }
 
   return (
-    <NavigationContainer ref={navigationRef} linking={linking}>
+    <NavigationContainer
+      ref={navigationRef}
+      linking={linking}
+      onReady={tryHandleWebInvite}
+    >
       {!isAuthenticated ? (
         <AuthStack />
       ) : !hasCommunity ? (

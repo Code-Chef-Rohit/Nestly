@@ -235,17 +235,31 @@ export default function JoinCommunityScreen({ route, navigation }) {
       setCreateModalVisible(false);
       await joinCommunity(created);
 
+      const exitAfterCreate = () => {
+        if (navigation?.canGoBack()) {
+          navigation.goBack();
+        } else {
+          navigation.navigate("MainTabs");
+        }
+      };
+
       showAlert(
         "Community Created! 🎉",
         `"${created.name}" is now live on Nestly. Would you like to share the invite link with your neighbours?`,
         [
-          { text: "Maybe Later", style: "cancel" },
+          { text: "Done", style: "cancel", onPress: exitAfterCreate },
           {
             text: "Share Link 📲",
-            onPress: () => shareCommunityInvite(created, user?.name),
+            onPress: () => {
+              shareCommunityInvite(created, user?.name);
+              exitAfterCreate();
+            },
           },
         ]
       );
+      if (Platform.OS === "web") {
+        exitAfterCreate();
+      }
     } catch (err) {
       showAlert("Error", err.message || "Failed to create community.");
     } finally {
