@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
+import { Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as WebBrowser from "expo-web-browser";
 import { makeRedirectUri } from "expo-auth-session";
@@ -6,8 +7,6 @@ import { supabase, isSupabaseConfigured } from "../config/supabase";
 import { PUBLIC_COMMUNITY, PUBLIC_GUEST_USER } from "../constants/publicDefaults";
 
 WebBrowser.maybeCompleteAuthSession();
-
-const FALLBACK_USER = PUBLIC_GUEST_USER;
 
 const AuthContext = createContext(null);
 
@@ -18,8 +17,51 @@ export function AuthProvider({ children }) {
   const [community, setCommunity] = useState(PUBLIC_COMMUNITY);
   const [loading, setLoading] = useState(true);
 
+  async function hydrateAuthenticatedUser(authUser, currentCommunity) {
+    const resolvedName =
+      authUser.user_metadata?.full_name ||
+      authUser.user_metadata?.name ||
+      authUser.email?.split("@")[0] ||
+      "Resident";
+
+    try {
+      await supabase.from("users").upsert({
+        id: authUser.id,
+        name: resolvedName,
+        email: authUser.email,
+      });
+    } catch (e) {
+      console.warn("User profile sync notice:", e.message);
+    }
+
+    const resolvedUser = {
+      ...authUser,
+      name: resolvedName,
+      isGuest: false,
+    };
+    setUser(resolvedUser);
+
+    let nextCommunity = currentCommunity || PUBLIC_COMMUNITY;
+    try {
+      const { data: memberRows } = await supabase
+        .from("community_members")
+        .select("community_id, communities(*)")
+        .eq("user_id", authUser.id)
+        .limit(1);
+
+      if (memberRows && memberRows.length > 0 && memberRows[0].communities) {
+        nextCommunity = memberRows[0].communities;
+        setCommunity(nextCommunity);
+      }
+    } catch (err) {
+      console.warn("Membership check notice:", err.message);
+    }
+
+    await persistSession(resolvedUser, nextCommunity);
+    return resolvedUser;
+  }
+
   useEffect(() => {
-    // Add a strict timeout safety guard: never leave app stuck in loading state
     const safetyTimer = setTimeout(() => {
       setLoading(false);
     }, 2500);
@@ -29,7 +71,23 @@ export function AuthProvider({ children }) {
       setLoading(false);
     });
 
-    return () => clearTimeout(safetyTimer);
+    let subscription = null;
+    if (isSupabaseConfigured) {
+      const { data } = supabase.auth.onAuthStateChange(async (event, session) => {
+        if ((event === "SIGNED_IN" || event === "TOKEN_REFRESHED") && session?.user) {
+          await hydrateAuthenticatedUser(session.user, community);
+        } else if (event === "SIGNED_OUT") {
+          setUser(PUBLIC_GUEST_USER);
+          setCommunity(PUBLIC_COMMUNITY);
+        }
+      });
+      subscription = data?.subscription;
+    }
+
+    return () => {
+      clearTimeout(safetyTimer);
+      subscription?.unsubscribe?.();
+    };
   }, []);
 
   async function restoreSession() {
@@ -97,92 +155,56 @@ export function AuthProvider({ children }) {
     }
   }
 
-  // Sign-in & Sign-up
+  // Sign-in & Sign-up (strictly verified via Supabase — never lets invalid users through)
   async function signIn({ email, password, name, isSignUp = false }) {
-    if (isSupabaseConfigured) {
-      try {
-        if (isSignUp) {
-          const { data, error } = await supabase.auth.signUp({
-            email,
-            password,
-            options: { data: { name: name || "Resident" } },
-          });
-          if (error) throw error;
-          if (data?.user) {
-            await supabase.from("users").upsert({
-              id: data.user.id,
-              name: name || "Resident",
-              email: email,
-            });
-            const newUser = { ...data.user, name: name || "Resident" };
-            setUser(newUser);
-            await persistSession(newUser, community);
-            return newUser;
-          }
-        } else {
-          const { data, error } = await supabase.auth.signInWithPassword({
-            email,
-            password,
-          });
-          if (error) throw error;
-          if (data?.user) {
-            const loggedInUser = {
-              ...data.user,
-              name: data.user.user_metadata?.name || email.split("@")[0],
-            };
-            setUser(loggedInUser);
-
-            let existingCommunity = community;
-            try {
-              const { data: members } = await supabase
-                .from("community_members")
-                .select("communities(*)")
-                .eq("user_id", data.user.id)
-                .limit(1);
-
-              if (members && members.length > 0 && members[0].communities) {
-                existingCommunity = members[0].communities;
-                setCommunity(existingCommunity);
-              }
-            } catch (e) {}
-
-            await persistSession(loggedInUser, existingCommunity);
-            return loggedInUser;
-          }
-        }
-      } catch (err) {
-        console.warn("Supabase auth notice:", err.message);
-        const nextUser = {
-          id: `u_${Date.now()}`,
-          name: name || "Resident",
-          email: email || FALLBACK_USER.email,
-        };
-        setUser(nextUser);
-        await persistSession(nextUser, community);
-        return nextUser;
-      }
+    if (!isSupabaseConfigured || !supabase) {
+      throw new Error("Authentication service is not configured. Please check Supabase settings.");
     }
 
-    const nextUser = {
-      ...FALLBACK_USER,
-      name: name || FALLBACK_USER.name,
-      email: email || FALLBACK_USER.email,
-    };
-    setUser(nextUser);
-    await persistSession(nextUser, community);
-    return nextUser;
+    if (isSignUp) {
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: { data: { name: name || "Resident" } },
+      });
+      if (error) throw error;
+      if (data?.user && !data?.session) {
+        throw new Error(
+          "Account created! Please check your email and click the confirmation link before logging in."
+        );
+      }
+      if (!data?.user) {
+        throw new Error("Could not create account. Please try again.");
+      }
+      return await hydrateAuthenticatedUser(data.user, community);
+    }
+
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
+    if (error) throw error;
+    if (!data?.user || !data?.session) {
+      throw new Error("Invalid email or password.");
+    }
+    return await hydrateAuthenticatedUser(data.user, community);
   }
 
   async function signInWithGoogle() {
-    if (!isSupabaseConfigured) {
-      const demoUser = {
-        id: `u_google_${Date.now()}`,
-        name: "Google Resident",
-        email: "googleuser@gmail.com",
-      };
-      setUser(demoUser);
-      await persistSession(demoUser, community);
-      return demoUser;
+    if (!isSupabaseConfigured || !supabase) {
+      throw new Error("Google sign-in requires Supabase configuration.");
+    }
+
+    if (Platform.OS === "web" && typeof window !== "undefined") {
+      const redirectTo = window.location.origin;
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo,
+        },
+      });
+      if (error) throw error;
+      return null;
     }
 
     const redirectUrl = makeRedirectUri({ scheme: "nestly" });
@@ -195,51 +217,46 @@ export function AuthProvider({ children }) {
     });
 
     if (error) throw error;
-    if (data?.url) {
-      const result = await WebBrowser.openAuthSessionAsync(data.url, redirectUrl);
-      if (result.type === "success" && result.url) {
-        const hash = result.url.split("#")[1];
-        if (hash) {
-          const params = new URLSearchParams(hash);
-          const access_token = params.get("access_token");
-          const refresh_token = params.get("refresh_token");
-          if (access_token && refresh_token) {
-            const { data: sessionData, error: sErr } = await supabase.auth.setSession({
-              access_token,
-              refresh_token,
-            });
-            if (!sErr && sessionData?.user) {
-              const u = sessionData.user;
-              const gName = u.user_metadata?.full_name || u.user_metadata?.name || u.email?.split("@")[0];
-              await supabase.from("users").upsert({
-                id: u.id,
-                name: gName,
-                email: u.email,
-              });
-              const googleUser = { ...u, name: gName };
-              setUser(googleUser);
+    if (!data?.url) {
+      throw new Error("Could not start Google sign-in.");
+    }
 
-              let userComm = community;
-              try {
-                const { data: members } = await supabase
-                  .from("community_members")
-                  .select("communities(*)")
-                  .eq("user_id", u.id)
-                  .limit(1);
+    const result = await WebBrowser.openAuthSessionAsync(data.url, redirectUrl);
+    if (result.type !== "success" || !result.url) {
+      throw new Error("Google sign-in was cancelled.");
+    }
 
-                if (members && members.length > 0 && members[0].communities) {
-                  userComm = members[0].communities;
-                  setCommunity(userComm);
-                }
-              } catch (e) {}
+    // Handle PKCE ?code= flow
+    const parsedUrl = new URL(result.url);
+    const code = parsedUrl.searchParams.get("code");
+    if (code) {
+      const { data: exchangeData, error: exchangeErr } =
+        await supabase.auth.exchangeCodeForSession(code);
+      if (exchangeErr) throw exchangeErr;
+      if (exchangeData?.user) {
+        return await hydrateAuthenticatedUser(exchangeData.user, community);
+      }
+    }
 
-              await persistSession(googleUser, userComm);
-              return googleUser;
-            }
-          }
+    // Handle implicit #access_token= flow
+    const hash = result.url.split("#")[1];
+    if (hash) {
+      const params = new URLSearchParams(hash);
+      const access_token = params.get("access_token");
+      const refresh_token = params.get("refresh_token");
+      if (access_token && refresh_token) {
+        const { data: sessionData, error: sErr } = await supabase.auth.setSession({
+          access_token,
+          refresh_token,
+        });
+        if (sErr) throw sErr;
+        if (sessionData?.user) {
+          return await hydrateAuthenticatedUser(sessionData.user, community);
         }
       }
     }
+
+    throw new Error("Google authentication could not be verified. Please try again.");
   }
 
   async function joinCommunity(nextCommunity) {
