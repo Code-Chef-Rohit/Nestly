@@ -1,0 +1,11 @@
+{
+  "installCommand": "cd nestly-app && npm ci",
+  "buildCommand": "cd nestly-app && npx expo export --platform web",
+  "outputDirectory": "nestly-app/dist",
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ]
+}
